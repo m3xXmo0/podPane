@@ -60,10 +60,12 @@ public sealed class ConnectionManager : IAsyncDisposable
     private AapSession? _reattaching;
     private long _retrySerial;
     private bool _disposed;
+    private readonly bool _manageHandsFree;
 
-    public ConnectionManager(SettingsStore settings)
+    public ConnectionManager(SettingsStore settings, bool manageHandsFree = true)
     {
         Settings = settings;
+        _manageHandsFree = manageHandsFree;
     }
 
     public SettingsStore Settings { get; }
@@ -112,11 +114,14 @@ public sealed class ConnectionManager : IAsyncDisposable
         _ = Task.Run(() => OnLinkAsync(0));
     }
 
-    public List<KnownDevice> GetDevices()
+    public List<KnownDevice> GetDevices() => DescribeDevices(_link.Snapshot(), ShownSession);
+
+    internal List<KnownDevice> ReadPairedDevices() => DescribeDevices(BluetoothLink.ReadPairedDevices(), null);
+
+    private List<KnownDevice> DescribeDevices(List<LinkDevice> devices, AapSession? session)
     {
-        AapSession? session = ShownSession;
         var list = new List<KnownDevice>();
-        foreach (LinkDevice device in _link.Snapshot())
+        foreach (LinkDevice device in devices)
         {
             bool attached = session?.Address == device.Address;
             string? modelNumber = (attached ? session!.State.ModelNumber : null) ?? Settings.GetModel(device.Address)?.Number
@@ -730,7 +735,10 @@ public sealed class ConnectionManager : IAsyncDisposable
         Attached?.Invoke(session);
         session.Start();
         _ = WatchAsync(session);
-        _ = ApplyHandsFreeOnAttachAsync(address);
+        if (_manageHandsFree)
+        {
+            _ = ApplyHandsFreeOnAttachAsync(address);
+        }
         DevicesChanged?.Invoke();
         return true;
     }

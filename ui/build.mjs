@@ -1,7 +1,7 @@
 /* Type-checks and bundles the UI into src/WPods/web (generated, not committed).
    .tsx files go through the JSX-to-DOM transform in tools/jsx-dom.mjs, so no JSX runtime is bundled. */
 import { spawnSync } from 'node:child_process';
-import { copyFile, readFile, rm } from 'node:fs/promises';
+import { copyFile, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
@@ -9,7 +9,8 @@ import { jsxDomPlugin } from './tools/jsx-dom.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const src = path.join(here, 'src');
-const out = path.resolve(here, '../src/WPods/web');
+const preview = process.argv.includes('--preview');
+const out = preview ? path.join(here, '.preview') : path.resolve(here, '../src/WPods/web');
 
 const tsc = spawnSync(
   process.execPath,
@@ -28,10 +29,12 @@ if (tsc.status !== 0) {
 await rm(out, { recursive: true, force: true });
 const result = await build({
   entryPoints: {
-    main: path.join(src, 'main.tsx'),
+    main: path.join(src, preview ? 'preview/main.ts' : 'main.tsx'),
+    settings: path.join(src, 'live/main.ts'),
     popup: path.join(src, 'popup/popup.tsx'),
     osd: path.join(src, 'osd/osd.tsx'),
     app: path.join(src, 'styles/index.css'),
+    previewStyles: path.join(src, 'preview/preview.css'),
   },
   outdir: out,
   bundle: true,
@@ -48,6 +51,15 @@ const result = await build({
 });
 for (const page of ['index.html', 'popup.html', 'osd.html']) {
   await copyFile(path.join(src, 'shell', page), path.join(out, page));
+}
+const settingsShell = await readFile(path.join(src, 'shell/index.html'), 'utf8');
+await writeFile(path.join(out, 'settings.html'), settingsShell.replace('src="main.js"', 'src="settings.js"').replace('</head>', '<link rel="stylesheet" href="previewStyles.css" /></head>'));
+await copyFile(path.resolve(here, '../THIRD-PARTY-NOTICES.txt'), path.join(out, 'THIRD-PARTY-NOTICES.txt'));
+if (preview) {
+  await copyFile(path.resolve(here, '../THIRD-PARTY-NOTICES.txt'), path.join(out, 'THIRD-PARTY-NOTICES.txt'));
+  const index = path.join(out, 'index.html');
+  const html = await readFile(index, 'utf8');
+  await writeFile(index, html.replace('</head>', '<link rel="stylesheet" href="previewStyles.css" /></head>'));
 }
 
 // The UI keeps element references instead of searching the DOM or parsing markup.

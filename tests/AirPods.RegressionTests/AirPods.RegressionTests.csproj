@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>AirPods.RegressionTests</AssemblyName>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ControlOnlyBuild>true</ControlOnlyBuild>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\AirPods.Settings\AirPods.Settings.csproj" />
+    <ProjectReference Include="..\..\src\WPods.Service\WPods.Service.csproj" />
+  </ItemGroup>
+  <Target Name="RemoveWebView2Wpf" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup><Reference Remove="@(Reference)" Condition="'%(Filename)' == 'Microsoft.Web.WebView2.Wpf'" /></ItemGroup>
+  </Target>
+</Project>

@@ -277,6 +277,8 @@ internal sealed partial class HciProxy
                 if (OnEventLocked(_event[.._eventHave]) is { } keep)
                 {
                     _eventsOut.Add(keep);
+                    // Interrupt transfers contain one complete HCI event, even when USB coalesces input.
+                    _eventsOut.End();
                 }
                 _eventHave = 0;
             }

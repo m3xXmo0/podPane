@@ -7,6 +7,9 @@ x64/
 *.pdb
 dist/
 ui/node_modules/
+ui/.preview/
+ui/.npm-cache/
+ui/.preview-browser/
 src/WPods/web/
 *.code-workspace
 ERRORS.md
@@ -16,3 +19,4 @@ actions-runner
 CLAUDE.md
 .prettierrc
 ignored/
+referencepics/

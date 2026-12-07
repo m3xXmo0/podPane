@@ -116,6 +116,26 @@ internal sealed unsafe class BluetoothLink : IDisposable
         }
     }
 
+    /// <summary>Reads the paired AirPods known to Windows without starting link monitoring or connecting.</summary>
+    public static List<LinkDevice> ReadPairedDevices()
+    {
+        var devices = new Dictionary<ulong, LinkDevice>();
+        foreach (string instanceId in Native.GetPresentDeviceIds(Native.AapServicePrefix))
+        {
+            if (!Mac.TryParseInterfacePath(instanceId, out ulong address) || devices.ContainsKey(address))
+            {
+                continue;
+            }
+            if (!Native.TryFindPairedDevice(address, out nint radio, out Native.BluetoothDeviceInfo info))
+            {
+                continue;
+            }
+            Native.CloseHandle(radio);
+            devices.Add(address, new LinkDevice(address, new string(info.Name), info.Connected != 0, AppleProductId(instanceId)));
+        }
+        return [.. devices.Values];
+    }
+
     public void Dispose()
     {
         lock (_lock)

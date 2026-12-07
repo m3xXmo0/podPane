@@ -447,11 +447,11 @@ internal sealed unsafe partial class IsoPipe
     private readonly nint _descriptors;
     private readonly nint _registration;
     private readonly nint[] _overlapped = new nint[Slots];
-    private readonly BlockingCollection<(Urb Urb, int Slot, long End)> _pending = new(Slots - 1);
+    private readonly BlockingCollection<(Urb Urb, int Slot, long End)> _pending = new();
+    private readonly TransferSlots _slots = new(Slots);
     private readonly Action<Urb, int, IsoResult?> _done;
     private readonly Thread _completer;
     private readonly bool _continuousOut;
-    private int _next;
     private long _urbs;
     private long _failed;
     private volatile bool _streaming;
@@ -498,13 +498,17 @@ internal sealed unsafe partial class IsoPipe
     /// <summary>Called under RadioLink's iso lock (Windows' URBs and the service's own silence).</summary>
     public void Submit(Urb u)
     {
-        int slot = _next;
-        _next = (_next + 1) % Slots;
         int length = u.In ? u.Packets * _bytesPerInterval : u.Data.Length;
-        if (length > SlotSize || u.Packets > MaxPackets)
+        if (u.Packets < 0 || length < 0 || length > SlotSize || u.Packets > MaxPackets)
         {
             Log.Warn("usb", $"iso 0x{_pipe:X2} URB too large ({length} bytes, {u.Packets} packets)");
             _done(u, UsbIp.EOVERFLOW, null);
+            return;
+        }
+        if (_closing || !_slots.TryRent(out int slot))
+        {
+            // A burst must not overwrite an OVERLAPPED or buffer the controller still owns.
+            _done(u, _closing ? UsbIp.ECONNRESET : UsbIp.EOVERFLOW, null);
             return;
         }
         nint ov = _overlapped[slot];
@@ -537,6 +541,7 @@ internal sealed unsafe partial class IsoPipe
         {
             Log.Warn("usb", $"iso 0x{_pipe:X2} submit failed, Win32 error {error}");
             _streaming = false;
+            _slots.Return(slot);
             _done(u, UsbIp.EPROTO, null);
             return;
         }
@@ -630,42 +635,55 @@ internal sealed unsafe partial class IsoPipe
     {
         foreach ((Urb u, int slot, long end) in _pending.GetConsumingEnumerable())
         {
-            bool ok = WinUsb_GetOverlappedResult(Interface, u.Overlapped, out _, true);
-            int error = ok ? 0 : Marshal.GetLastPInvokeError();
-            u.Running = false;
-            if (!ok)
+            int status;
+            IsoResult? result;
+            try
             {
-                if (error != WinUsbDevice.ErrorAborted && ++_failed <= 3)
-                {
-                    Log.Warn("usb", $"iso 0x{_pipe:X2} transfer failed, Win32 error {error}");
-                }
-                _streaming = false;
-                _done(u, error == WinUsbDevice.ErrorAborted ? UsbIp.ECONNRESET : UsbIp.EPROTO, null);
-                continue;
+                (status, result) = ReadCompletion(u, slot, end);
             }
-            _urbs++;
-            if (!u.In)
+            finally
             {
-                WaitForFrame(end);
-                _done(u, 0, u.Internal ? null : OutResult(u));
-                continue;
+                // All native results have been copied. Release before a callback can queue another transfer.
+                _slots.Return(slot);
             }
-            int n = u.Packets;
-            var data = new byte[n * _bytesPerInterval];
-            Marshal.Copy(_buffer + (slot * SlotSize), data, 0, data.Length);
-            var offsets = new int[n];
-            var actual = new int[n];
-            var status = new int[n];
-            // USBD_ISO_PACKET_DESCRIPTOR: Offset u32, Length u32, Status i32.
-            int* d = (int*)(_descriptors + (slot * MaxPackets * 12));
-            for (int i = 0; i < n; i++)
-            {
-                offsets[i] = d[3 * i];
-                actual[i] = d[(3 * i) + 1];
-                status[i] = d[(3 * i) + 2];
-            }
-            _done(u, 0, new IsoResult(data, offsets, actual, status));
+            _done(u, status, result);
         }
+    }
+
+    private (int Status, IsoResult? Result) ReadCompletion(Urb u, int slot, long end)
+    {
+        bool ok = WinUsb_GetOverlappedResult(Interface, u.Overlapped, out _, true);
+        int error = ok ? 0 : Marshal.GetLastPInvokeError();
+        u.Running = false;
+        if (!ok)
+        {
+            if (error != WinUsbDevice.ErrorAborted && ++_failed <= 3)
+            {
+                Log.Warn("usb", $"iso 0x{_pipe:X2} transfer failed, Win32 error {error}");
+            }
+            _streaming = false;
+            return (error == WinUsbDevice.ErrorAborted ? UsbIp.ECONNRESET : UsbIp.EPROTO, null);
+        }
+        _urbs++;
+        if (!u.In)
+        {
+            WaitForFrame(end);
+            return (0, u.Internal ? null : OutResult(u));
+        }
+        int n = u.Packets;
+        var data = new byte[n * _bytesPerInterval];
+        Marshal.Copy(_buffer + (slot * SlotSize), data, 0, data.Length);
+        var offsets = new int[n];
+        var actual = new int[n];
+        var statuses = new int[n];
+        int* d = (int*)(_descriptors + (slot * MaxPackets * 12));
+        for (int i = 0; i < n; i++)
+        {
+            offsets[i] = d[3 * i];
+            actual[i] = d[(3 * i) + 1];
+            statuses[i] = d[(3 * i) + 2];
+        }
+        return (0, new IsoResult(data, offsets, actual, statuses));
     }
 
     private void Free()

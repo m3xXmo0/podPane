@@ -236,20 +236,24 @@ internal static unsafe partial class Native
     [LibraryImport("cfgmgr32.dll", EntryPoint = "CM_Get_Device_Interface_ListW")]
     private static partial uint CM_Get_Device_Interface_List(in Guid interfaceClass, char* deviceId, char* buffer, uint length, uint flags);
 
-    public static List<string> GetInterfaces(in Guid interfaceClass)
+    public static List<string> GetInterfaces(in Guid interfaceClass, string? deviceInstanceId = null)
     {
         var paths = new List<string>();
         while (true)
         {
-            if (CM_Get_Device_Interface_List_Size(out uint length, interfaceClass, null, 0) != CrSuccess || length <= 1)
-            {
-                return paths;
-            }
-            char[] buffer = new char[length];
             uint result;
-            fixed (char* p = buffer)
+            char[] buffer;
+            fixed (char* id = deviceInstanceId)
             {
-                result = CM_Get_Device_Interface_List(interfaceClass, null, p, length, 0);
+                if (CM_Get_Device_Interface_List_Size(out uint length, interfaceClass, id, 0) != CrSuccess || length <= 1)
+                {
+                    return paths;
+                }
+                buffer = new char[length];
+                fixed (char* p = buffer)
+                {
+                    result = CM_Get_Device_Interface_List(interfaceClass, id, p, length, 0);
+                }
             }
             if (result == CrBufferSmall)
             {

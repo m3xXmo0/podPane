@@ -59,9 +59,11 @@ internal sealed class ServiceStatus : IDisposable
     private bool _disposed;
     // Connect thread only.
     private bool _announced;
+    private readonly bool _announceAppStarted;
 
-    public ServiceStatus()
+    public ServiceStatus(bool announceAppStarted = true)
     {
+        _announceAppStarted = announceAppStarted;
         _reconnect = new Timer(static s => ((ServiceStatus)s!).Connect(), this, Timeout.Infinite, Timeout.Infinite);
     }
 
@@ -167,7 +169,7 @@ internal sealed class ServiceStatus : IDisposable
             _pipe = pipe;
         }
         // Once per app run: lets the service install an already downloaded update.
-        if (!_announced)
+        if (!_announced && _announceAppStarted)
         {
             _announced = true;
             Send([ServicePipes.AppStartedMessage], "app started");

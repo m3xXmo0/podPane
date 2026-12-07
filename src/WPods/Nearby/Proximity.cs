@@ -13,7 +13,7 @@ public readonly record struct PodBatteries(Battery Left, Battery Right, Battery 
 /// </summary>
 internal static class Proximity
 {
-    private const int Length = 27;
+    public const int PayloadLength = 27;
     private const int MaxNibble = 10;
     private const int MaxLevel = 100;
     private const byte Absent = 0xFF;
@@ -21,7 +21,7 @@ internal static class Proximity
     /// <summary>A paired-state advert from a resolvable private (random, top bits 01) address.</summary>
     public static bool IsValid(ulong address, byte addressType, ReadOnlySpan<byte> data) =>
         addressType == 1 && address >> 46 == 0b01
-        && data.Length == Length && data[0] == 0x07 && data[1] == Length - 2 && data[2] == 0x01;
+        && data.Length == PayloadLength && data[0] == 0x07 && data[1] == PayloadLength - 2 && data[2] == 0x01;
 
     /// <summary>Bytes 3-4 little-endian (Apple Bluetooth product ID).</summary>
     public static ushort ModelId(ReadOnlySpan<byte> data) => (ushort)(data[3] | data[4] << 8);
@@ -33,6 +33,20 @@ internal static class Proximity
 
     /// <summary>Status bit 2: both buds in the case.</summary>
     public static bool AreBothInCase(ReadOnlySpan<byte> data) => (data[5] & 0x04) != 0;
+
+    // The clear fields are coarse levels only. They carry no proof of the sender's identity.
+    public static PodBatteries ReadClearPodBatteries(ReadOnlySpan<byte> data)
+    {
+        bool leftFirst = (data[5] & 0x20) != 0;
+        int low = data[6] & 0x0F;
+        int high = data[6] >> 4;
+        int flags = data[7] >> 4;
+        return new PodBatteries(
+            FromNibble(leftFirst ? low : high, (flags & (leftFirst ? 1 : 2)) != 0),
+            FromNibble(leftFirst ? high : low, (flags & (leftFirst ? 2 : 1)) != 0),
+            FromNibble(data[7] & 0x0F, (flags & 4) != 0),
+            default);
+    }
 
     /// <summary>Cipher for <see cref="Resolves"/>. AAP delivers the IRK least-significant byte first; AES takes it reversed.</summary>
     public static Aes CreateIrkCipher(ReadOnlySpan<byte> irk)
@@ -72,7 +86,6 @@ internal static class Proximity
     {
         bool leftFirst = (data[5] & 0x20) != 0;
         int low = data[6] & 0x0F;
-        int high = data[6] >> 4;
         int flags = data[7] >> 4;
         Span<byte> plain = stackalloc byte[16];
         encKey.DecryptEcb(data[11..], plain, PaddingMode.None);
@@ -92,15 +105,13 @@ internal static class Proximity
             return Agree(clearHeadphone, headphone) == true ? new PodBatteries(default, default, default, headphone) : null;
         }
 
-        Battery clearLeft = FromNibble(leftFirst ? low : high, (flags & (leftFirst ? 1 : 2)) != 0);
-        Battery clearRight = FromNibble(leftFirst ? high : low, (flags & (leftFirst ? 2 : 1)) != 0);
-        Battery clearCase = FromNibble(data[7] & 0x0F, (flags & 4) != 0);
+        PodBatteries clear = ReadClearPodBatteries(data);
         Battery left = FromLevel(plain[leftFirst ? 1 : 2], previous.Left);
         Battery right = FromLevel(plain[leftFirst ? 2 : 1], previous.Right);
         Battery @case = FromLevel(plain[3], previous.Case);
-        bool? l = Agree(clearLeft, left);
-        bool? r = Agree(clearRight, right);
-        bool? c = Agree(clearCase, @case);
+        bool? l = Agree(clear.Left, left);
+        bool? r = Agree(clear.Right, right);
+        bool? c = Agree(clear.Case, @case);
         bool decrypted = l != false && r != false && c != false && (l == true || r == true || c == true);
         return decrypted ?new PodBatteries(left, right, @case, default) : null;
     }

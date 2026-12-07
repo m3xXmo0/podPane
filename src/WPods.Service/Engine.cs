@@ -10,6 +10,8 @@ namespace WPods.Service;
 /// </summary>
 internal sealed class Engine
 {
+    private string _guardDetail = "";
+    private volatile bool _driverTransitionIncomplete;
     private static readonly TimeSpan FailureWindow = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan HealthySession = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan VirtualAdapterCheck = TimeSpan.FromSeconds(30);
@@ -96,6 +98,21 @@ internal sealed class Engine
         }
     }
 
+    // Kept until a clean service stop or successful native restore. A process crash must not reset the guard budget.
+    public static bool TakeoverPending
+    {
+        get
+        {
+            using RegistryKey? key = Registry.LocalMachine.OpenSubKey(RadioDriver.StateKey);
+            return key?.GetValue("TakeoverPending") is 1;
+        }
+        set
+        {
+            using RegistryKey key = Registry.LocalMachine.CreateSubKey(RadioDriver.StateKey);
+            key.SetValue("TakeoverPending", value ? 1 : 0, RegistryValueKind.DWord);
+        }
+    }
+
     /// <summary>Set by uninstall before it stops the service: the stop then also forgets the virtual devices.</summary>
     public static bool Uninstalling
     {
@@ -152,7 +169,7 @@ internal sealed class Engine
         }
         if (!RadioDriver.IsOnWinUsb(id))
         {
-            return restored;
+            return RadioDriver.IsNativeReady(id) && restored;
         }
         try
         {
@@ -168,13 +185,12 @@ internal sealed class Engine
         }
         try
         {
-            // A re-plug starts the native driver when Windows asks for a restart (the adapter is still held), and on
-            // uninstall makes Windows set the adapter's devices up fresh from the pairing data.
-            if (RadioDriver.RestoreNative(id) || Uninstalling)
-            {
-                RadioDriver.CyclePort(id);
-            }
-            return restored;
+            bool ready = DriverTransition.Restore(
+                () => RadioDriver.RestoreNative(id),
+                () => RadioDriver.IsNativeReady(id),
+                Uninstalling ? () => { RadioDriver.CyclePort(id); } : null);
+            if (!ready) Log.Warn("radio", "native restore is not active; keep the recovery marker and check whether Windows needs a restart");
+            return ready && restored;
         }
         catch (Exception e) when (e is Win32Exception or InvalidOperationException)
         {
@@ -200,10 +216,10 @@ internal sealed class Engine
             }
             try
             {
-                if (RadioDriver.RestoreNative(bound))
-                {
-                    RadioDriver.CyclePort(bound);
-                }
+                bool ready = DriverTransition.Restore(
+                    () => RadioDriver.RestoreNative(bound),
+                    () => RadioDriver.IsNativeReady(bound));
+                restored = ready && restored;
             }
             catch (Exception e) when (e is Win32Exception or InvalidOperationException)
             {
@@ -241,7 +257,7 @@ internal sealed class Engine
     {
         lock (_bindLock)
         {
-            if (_stop.IsCancellationRequested)
+            if (_stop.IsCancellationRequested || _driverTransitionIncomplete)
             {
                 return;
             }
@@ -271,28 +287,29 @@ internal sealed class Engine
 
     public void Start()
     {
+        if (TakeoverPending)
+        {
+            // Persist first: a crash during recovery must not cause another takeover on the next service restart.
+            GuardTripped = true;
+            Log.Warn("engine", "previous takeover did not stop cleanly: keeping native Bluetooth until an explicit retry");
+            if (RestoreNative())
+            {
+                TakeoverPending = false;
+            }
+        }
         KeepAdapterOnStop = false;
         WaitsForRestart = false;
         WPods.Service.Updater.ProtectDataFolder();
         _ = _status.RunAsync(_stop.Token);
-        // A downloaded update installs before any takeover; if Setup fails, the service starts as usual.
-        if (WPods.Service.Updater.InstallStagedAtStart(() =>
-        {
-            if (!_stop.IsCancellationRequested)
-            {
-                StartRunning();
-            }
-        }))
-        {
-            SetState(ServiceState.Updating, "installing an update");
-            return;
-        }
+        // No upstream installer is executed here, including an installer staged by an older WPods version.
         StartRunning();
     }
 
     private void StartRunning()
     {
-        Updater = new Updater(_status.BroadcastUpdate);
+        // This fork must never install upstream binaries over the reviewed local fixes.
+        // Updates are built and installed explicitly until this project has its own release channel.
+        Updater = null;
         // A device removed in Settings must also lose its hidden twin on the other adapter.
         _removedWatch = RadioDriver.WatchRemovedBluetoothDevices(id =>
         {
@@ -321,10 +338,34 @@ internal sealed class Engine
         _supervisor?.Join(10000);
         _micThread?.Join(5000);
         _server?.Dispose();
+        _supervisor?.Join(5000);
         Updater?.Dispose();
+        if (_supervisor?.IsAlive == true)
+        {
+            GuardTripped = true;
+            Log.Warn("engine", "supervisor did not stop: retaining the recovery marker, not racing a native restore against it");
+            return;
+        }
+        if (_driverTransitionIncomplete)
+        {
+            Log.Warn("radio", "driver transition incomplete: retaining recovery marker; native restore must be requested explicitly");
+            return;
+        }
         if (restoreNative)
         {
-            RestoreNative();
+            if (RestoreNative())
+            {
+                TakeoverPending = false;
+            }
+            else
+            {
+                GuardTripped = true;
+            }
+        }
+        else if (_supervisor?.IsAlive != true)
+        {
+            // Planned update or shutdown, not a process crash.
+            TakeoverPending = false;
         }
     }
 
@@ -402,6 +443,11 @@ internal sealed class Engine
     /// <summary>The app asks to take the adapter over again (after the Guard or when no adapter was found).</summary>
     public void Retry()
     {
+        if (_driverTransitionIncomplete)
+        {
+            Log.Warn("radio", "retry refused after incomplete driver transition; perform explicit native recovery first");
+            return;
+        }
         Log.Info("engine", "retry requested");
         _retry.Set();
     }
@@ -608,9 +654,9 @@ internal sealed class Engine
         var failures = new Queue<DateTime>();
         while (!_stop.IsCancellationRequested)
         {
-            if (GuardTripped)
+            if (GuardTripped || _driverTransitionIncomplete)
             {
-                SetState(ServiceState.Native, "");
+                SetState(_guardDetail.Length > 0 ? ServiceState.Unsupported : ServiceState.Native, _guardDetail);
                 if (!WaitRetry(Timeout.InfiniteTimeSpan))
                 {
                     continue;
@@ -618,6 +664,7 @@ internal sealed class Engine
                 lock (_bindLock)
                 {
                     GuardTripped = false;
+                    _guardDetail = "";
                 }
                 failures.Clear();
             }
@@ -665,6 +712,7 @@ internal sealed class Engine
             {
                 break;
             }
+            if (GuardTripped || _driverTransitionIncomplete) continue;
             if (failed)
             {
                 failures.Enqueue(DateTime.UtcNow);
@@ -676,8 +724,11 @@ internal sealed class Engine
                 {
                     Log.Warn("engine", "3 failed takeovers within 10 minutes: giving the adapter back to Windows");
                     _running.Reset();
-                    RestoreNative();
                     GuardTripped = true;
+                    if (RestoreNative())
+                    {
+                        TakeoverPending = false;
+                    }
                     continue;
                 }
             }
@@ -686,38 +737,51 @@ internal sealed class Engine
         }
     }
 
+    private string PauseDriverTransition(string reason)
+    {
+        // Set the in-memory gate first, before publishing the persistent guard.
+        _driverTransitionIncomplete = true;
+        _guardDetail = "driver-transition-incomplete";
+        GuardTripped = true;
+        Log.Warn("radio", $"{reason}: no forced port cycle, automatic retry or background restore");
+        return reason;
+    }
+
     // Runs one takeover until the radio or its USB/IP connection goes away; returns why it ended.
     private string RunSession(string id)
     {
         lock (_bindLock)
         {
+            TakeoverPending = true;
             RadioDriver.StoredInstance = id;
             RadioDriver.RememberBound(id);
         }
-        // Windows cannot restart an adapter onto WinUSB while it is open (e.g. audio playing): re-plug it in software,
-        // else retry every 5 s. Waiting never trips the Guard, and a stop ends it before any further driver switch.
-        bool replugged = false;
-        while (!RadioDriver.IsOnWinUsb(id) || RadioDriver.NeedsRestart(id))
+        // Install at most once. A reboot request or incomplete switch is not a reason to
+        // force-disconnect the adapter or enter another installation every five seconds.
+        if (!RadioDriver.IsOnWinUsb(id) || RadioDriver.NeedsRestart(id))
         {
-            if (_stop.IsCancellationRequested)
+            if (RadioDriver.NeedsRestart(id))
             {
-                return "service stopping";
+                return PauseDriverTransition("Windows already requires a driver restart; no new install attempted");
             }
-            if (!RadioDriver.BindWinUsb(id) && !RadioDriver.NeedsRestart(id))
+            bool ready;
+            try
             {
-                break;
+                ready = DriverTransition.TakeOver(
+                    () => RadioDriver.BindWinUsb(id),
+                    () => RadioDriver.IsOnWinUsb(id) && !RadioDriver.NeedsRestart(id),
+                    _stop.Token);
             }
-            if (!replugged && !_stop.IsCancellationRequested && RadioDriver.CyclePort(id))
+            catch
             {
-                replugged = true;
-                WaitReplugged(id);
-                continue;
+                // The installer can fail after modifying the device. Never assume that
+                // another install or a timer-driven native restore is now safe.
+                PauseDriverTransition("driver transition threw; explicit native recovery required");
+                throw;
             }
-            SetState(ServiceState.Starting, "waiting for the Bluetooth adapter to be free");
-            WaitRetry(TimeSpan.FromSeconds(5));
-            if (_stop.IsCancellationRequested)
+            if (!ready)
             {
-                return "service stopping";
+                return PauseDriverTransition("driver transition incomplete");
             }
         }
         // Forget the native adapter's now hidden audio nodes, or Windows numbers the virtual adapter's twins
@@ -734,27 +798,28 @@ internal sealed class Engine
         RadioLink? link = null;
         bool removing = false;
         using var released = new ManualResetEventSlim();
-        IDisposable watch = RadioDriver.WatchRemoval(device.File, () =>
-        {
-            Log.Info("radio", "Windows is removing the adapter: letting it go");
-            lock (gate)
-            {
-                removing = true;
-                if (link is null)
-                {
-                    device.Dispose();
-                }
-                else
-                {
-                    link.Dispose();
-                }
-            }
-            released.Wait(TimeSpan.FromSeconds(10));
-        });
-        string bus;
-        int port;
+        IDisposable? watch = null;
+        string? bus = null;
+        int port = 0;
         try
         {
+            watch = RadioDriver.WatchRemoval(device.File, () =>
+            {
+                Log.Info("radio", "Windows is removing the adapter: letting it go");
+                lock (gate)
+                {
+                    removing = true;
+                    if (link is null)
+                    {
+                        device.Dispose();
+                    }
+                    else
+                    {
+                        link.Dispose();
+                    }
+                }
+                released.Wait(TimeSpan.FromSeconds(10));
+            });
             // Forget hidden audio nodes of virtual adapters with another serial; this one's carry the audio endpoints
             // and their settings.
             int stale = 0;
@@ -847,24 +912,25 @@ internal sealed class Engine
             Volatile.Write(ref _link, null);
             // Order matters: closing the handle releases a waiting removal; only then may the watch end, as its
             // Dispose waits for the callback.
-            lock (gate)
+            bool clean = SessionCleanup.Run(e => Log.Error("engine", "session cleanup failed", e),
+                () =>
+                {
+                    lock (gate)
+                    {
+                        try { link?.Dispose(); }
+                        finally { device.Dispose(); }
+                    }
+                },
+                () => released.Set(),
+                () => watch?.Dispose(),
+                () => _running.Reset(),
+                DetachMic,
+                () => { if (port != 0) UsbIpServer.Detach(port); },
+                () => { if (bus is not null) _server?.StopReconnect(bus); });
+            if (!clean)
             {
-                link?.Dispose();
-                device.Dispose();
+                _virtualAdapterFailed = true;
             }
-            released.Set();
-            watch.Dispose();
-        }
-        _running.Reset();
-        DetachMic();
-        if (!_stop.IsCancellationRequested)
-        {
-            // usbip-win2 would otherwise keep reconnecting the broken device on its own.
-            if (port != 0)
-            {
-                UsbIpServer.Detach(port);
-            }
-            _server.StopReconnect(bus);
         }
         return _stop.IsCancellationRequested ? "service stopping"
             : link is null ? "adapter removed by Windows"
@@ -1026,3 +1092,7 @@ internal sealed class Engine
         }
     }
 }
+
+
+
+

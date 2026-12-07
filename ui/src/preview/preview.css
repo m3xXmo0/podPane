@@ -1,0 +1,834 @@
+:root {
+  color-scheme: light;
+  --a-bg: #f5f5f7;
+  --a-side: #e9e9ed;
+  --a-card: #fff;
+  --a-text: #1d1d1f;
+  --a-muted: #77777e;
+  --a-line: #d8d8dc;
+  --a-control: #e4e4e8;
+  --a-selected: #fff;
+  --a-blue: #007aff;
+  --a-hover: #00000005;
+}
+:root[data-apple-theme="dark"] {
+  color-scheme: dark;
+  --a-bg: #000;
+  --a-side: #1c1c1e;
+  --a-card: #232325;
+  --a-text: #f5f5f7;
+  --a-muted: #a0a0a7;
+  --a-line: #404044;
+  --a-control: #353537;
+  --a-selected: #000;
+  --a-blue: #0a84ff;
+  --a-hover: #ffffff08;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+}
+body {
+  background: var(--a-bg);
+  color: var(--a-text);
+  font:
+    15px/1.45 -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+button,
+input,
+select {
+  font: inherit;
+}
+button {
+  cursor: pointer;
+  color: inherit;
+}
+button:disabled,
+input:disabled,
+select:disabled {
+  cursor: default;
+  opacity: 0.38;
+}
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+canvas:focus-visible {
+  outline: 3px solid var(--a-blue);
+  outline-offset: 3px;
+}
+.preview-status {
+  display: none;
+}
+.apple-window {
+  height: 100dvh;
+  display: flex;
+  max-width: 1600px;
+  margin: auto;
+}
+.apple-sidebar {
+  width: 240px;
+  flex: none;
+  background: var(--a-side);
+  border-right: 1px solid var(--a-line);
+  padding: 25px 14px;
+  display: flex;
+  flex-direction: column;
+}
+.apple-sidebar-title {
+  font-size: 15px;
+  font-weight: 650;
+  padding: 0 12px 25px;
+}
+.apple-sidebar-device {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 12px 28px;
+}
+.apple-sidebar-device > .wp-icon {
+  width: 32px;
+  height: 32px;
+}
+.apple-sidebar-device strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+}
+.apple-sidebar-device span {
+  display: block;
+  color: var(--a-muted);
+  font-size: 10px;
+  margin-top: 3px;
+}
+.apple-sidebar-device span:before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #63d976;
+  margin-right: 5px;
+  vertical-align: 1px;
+}
+.apple-sidebar-device span.offline:before {
+  background: #777;
+}
+.apple-nav {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  padding: 10px 12px;
+  margin: 2px 0;
+  border-radius: 7px;
+  font-size: 12px;
+}
+.apple-nav > .wp-icon {
+  width: 18px;
+  height: 18px;
+}
+.apple-nav[aria-current="page"] {
+  background: #007aff;
+  color: white;
+}
+.apple-nav:hover:not([aria-current="page"]) {
+  background: var(--a-hover);
+}
+.apple-sidebar-footer {
+  margin-top: auto;
+  padding: 18px 12px 0;
+  font-size: 9px;
+  color: var(--a-muted);
+}
+.apple-detail {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.apple-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 76px;
+  padding: 18px 30px;
+  gap: 15px;
+  border-bottom: 1px solid var(--a-line);
+}
+.apple-toolbar-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.apple-toolbar h1 {
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.4px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.apple-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.apple-toolbar select {
+  max-width: 115px;
+  border: 1px solid var(--a-line);
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: var(--a-card);
+  color: var(--a-text);
+  font-size: 11px;
+}
+.apple-back,
+.apple-popup-button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: var(--a-card);
+  border: 1px solid var(--a-line);
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+}
+.apple-popup-button > .wp-icon {
+  width: 20px;
+  height: 20px;
+}
+.apple-back > .wp-icon {
+  width: 15px;
+  height: 15px;
+}
+.apple-content {
+  flex: 1;
+  overflow: auto;
+  padding: 24px 38px 50px;
+  scrollbar-width: thin;
+}
+.apple-page {
+  max-width: 720px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 29px;
+}
+.apple-overview {
+  gap: 28px;
+}
+.apple-section-title {
+  color: var(--a-muted);
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0 18px 9px;
+  letter-spacing: -0.15px;
+}
+.apple-group {
+  border-radius: 17px;
+  overflow: hidden;
+  background: var(--a-card);
+  border: 1px solid color-mix(in srgb, var(--a-line) 55%, transparent);
+}
+.apple-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 14px;
+  min-height: 53px;
+  padding: 13px 19px;
+  border: 0;
+  background: none;
+  text-align: left;
+  position: relative;
+  font-size: 14px;
+}
+.apple-row + .apple-row:before {
+  position: absolute;
+  content: "";
+  height: 1px;
+  background: var(--a-line);
+  left: 19px;
+  right: 19px;
+  top: 0;
+  opacity: 0.8;
+}
+.apple-label {
+  flex: 1;
+  min-width: 0;
+}
+.apple-value {
+  color: var(--a-muted);
+  margin-left: auto;
+  text-align: right;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.apple-row > .wp-icon:last-child {
+  width: 13px;
+  height: 13px;
+  color: var(--a-muted);
+  flex: none;
+}
+.apple-link:hover:not(:disabled) {
+  background: var(--a-hover);
+}
+.apple-row-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  border-radius: 7px;
+  background: linear-gradient(#29292d, #080809);
+  box-shadow: inset 0 0 0 1px #ffffff18;
+}
+.apple-row-icon > .wp-icon {
+  width: 20px;
+  height: 20px;
+}
+.apple-no-icon {
+  display: none;
+}
+.apple-row-icon.pink {
+  color: #e984b6;
+}
+.apple-row-icon.green {
+  color: #69d365;
+}
+.apple-row-icon.blue {
+  color: #63b0ff;
+}
+.apple-row-icon.teal {
+  color: #72d7e2;
+}
+.apple-row-icon.gray {
+  color: #c0c0c5;
+}
+.apple-note {
+  color: var(--a-muted);
+  font-size: 12px;
+  line-height: 1.55;
+  margin: 9px 18px 0;
+}
+.apple-device {
+  padding: 0 20px 10px;
+}
+.apple-product {
+  width: 100%;
+  height: 230px;
+  position: relative;
+  cursor: grab;
+  touch-action: pan-y;
+}
+.apple-product:active {
+  cursor: grabbing;
+}
+.apple-product canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.apple-product-error {
+  color: var(--a-muted);
+  display: grid;
+  place-items: center;
+  text-align: center;
+  font-size: 12px;
+}
+.apple-batteries {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0 auto;
+  padding: 0 4%;
+}
+.apple-battery {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: var(--a-muted);
+  gap: 5px;
+}
+.apple-ring-wrap {
+  width: 46px;
+  height: 46px;
+  position: relative;
+}
+.apple-ring-wrap > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+  overflow: visible;
+}
+.apple-ring-track,
+.apple-ring-fill {
+  fill: none;
+  stroke-width: 3.3;
+}
+.apple-ring-track {
+  stroke: var(--a-card);
+}
+.apple-ring-fill {
+  stroke: #6fd174;
+  stroke-linecap: round;
+}
+.apple-battery.low .apple-ring-fill {
+  stroke: #f2696d;
+}
+.apple-bolt {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #6fd174;
+}
+.apple-bolt > .wp-icon {
+  width: 19px;
+  height: 19px;
+}
+.apple-battery.low .apple-bolt {
+  color: #f2696d;
+}
+.apple-battery-value {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 18px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.apple-part {
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  font-size: 10px;
+  background: var(--a-muted);
+  color: var(--a-bg);
+  font-weight: 650;
+}
+.apple-battery-label {
+  font-size: 10px;
+}
+.apple-battery-card {
+  background: var(--a-card);
+  padding: 30px;
+  border-radius: 17px;
+}
+.apple-battery-card .apple-ring-track {
+  stroke: var(--a-control);
+}
+.apple-noise {
+  padding-top: 0;
+}
+.apple-mode-bar {
+  border-radius: 50px;
+  background: var(--a-control);
+  padding: 3px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.apple-mode {
+  min-height: 61px;
+  border: 0;
+  background: none;
+  color: var(--a-text);
+  display: grid;
+  place-items: center;
+  border-radius: 40px;
+  transition:
+    background 0.2s,
+    box-shadow 0.2s;
+}
+.apple-mode[aria-pressed="true"] {
+  background: var(--a-selected);
+  box-shadow: 0 1px 5px #00000012;
+}
+.apple-noise-icon {
+  width: 31px;
+  height: 31px;
+  overflow: visible;
+}
+.apple-noise-icon .head,
+.apple-noise-icon .shoulders {
+  fill: currentColor;
+}
+.apple-noise-icon .arc {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.apple-noise-icon .spark {
+  display: none;
+  fill: currentColor;
+}
+.apple-noise-icon.off .outer {
+  opacity: 0.4;
+}
+.apple-noise-icon.transparency .outer {
+  stroke-dasharray: 1 5;
+  stroke-width: 3;
+}
+.apple-noise-icon.transparency .inner {
+  display: none;
+}
+.apple-noise-icon.adaptive .arc {
+  display: none;
+}
+.apple-noise-icon.adaptive .spark {
+  display: block;
+}
+.apple-mode-labels {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-top: 7px;
+  gap: 4px;
+  padding: 0 3px;
+}
+.apple-mode-labels span {
+  font-size: 12px;
+  text-align: center;
+  font-weight: 600;
+  line-height: 1.3;
+  hyphens: auto;
+  overflow-wrap: normal;
+}
+.apple-volume {
+  background: var(--a-card);
+  min-height: 56px;
+  padding: 13px 20px;
+  border-radius: 35px;
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+.apple-volume > .wp-icon {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+.apple-volume input {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--a-text);
+  height: 4px;
+}
+.apple-volume output {
+  font-size: 12px;
+  color: var(--a-muted);
+  min-width: 37px;
+  text-align: right;
+}
+.apple-switch {
+  flex: none;
+  width: 44px;
+  height: 26px;
+  border: 0;
+  border-radius: 25px;
+  padding: 3px;
+  background: #8d8d94;
+  transition: background 0.2s;
+}
+.apple-switch span {
+  display: block;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 3px #0003;
+  transition: transform 0.2s;
+}
+.apple-switch[aria-checked="true"] {
+  background: #34c759;
+}
+.apple-switch[aria-checked="true"] span {
+  transform: translateX(18px);
+}
+.apple-row select {
+  max-width: 55%;
+  background: transparent;
+  color: var(--a-muted);
+  border: 0;
+  padding: 3px;
+  text-align: right;
+  font-size: 14px;
+}
+.apple-row select option {
+  background: var(--a-card);
+  color: var(--a-text);
+}
+.apple-check {
+  color: var(--a-blue);
+  margin-left: auto;
+}
+.apple-disconnect {
+  color: var(--a-blue);
+  background: var(--a-card);
+  border: 0;
+  border-radius: 17px;
+  min-height: 51px;
+  text-align: left;
+  padding: 13px 19px;
+  font-size: 14px;
+}
+.apple-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.apple-dialog {
+  color: var(--a-text);
+  background: var(--a-card);
+  border: 1px solid var(--a-line);
+  border-radius: 30px;
+  padding: 0;
+  max-width: min(94vw, 540px);
+  width: 540px;
+  box-shadow: 0 25px 90px #0005;
+  overflow: visible;
+}
+.apple-dialog::backdrop {
+  background: #0006;
+  backdrop-filter: blur(8px);
+}
+.apple-connection {
+  padding: 32px 20px 28px;
+  text-align: center;
+  position: relative;
+}
+.apple-connection h2 {
+  font-size: 25px;
+  letter-spacing: -0.5px;
+  margin: 5px 24px 20px;
+}
+.apple-connection .apple-product {
+  height: 240px;
+}
+.apple-connection .apple-ring-track {
+  stroke: var(--a-control);
+}
+.apple-popup-batteries {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 0 30px 25px;
+}
+.apple-dialog-close {
+  position: absolute;
+  right: 18px;
+  top: 18px;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--a-muted);
+  background: var(--a-control);
+}
+.apple-dialog-close > .wp-icon {
+  width: 14px;
+  height: 14px;
+}
+.apple-name-form {
+  padding: 25px;
+}
+.apple-name-form h2 {
+  margin: 0 0 20px;
+  font-size: 20px;
+}
+.apple-name-form input {
+  width: 100%;
+  padding: 10px;
+  color: var(--a-text);
+  background: var(--a-bg);
+  border: 1px solid var(--a-line);
+  border-radius: 8px;
+}
+.apple-name-form > div {
+  display: flex;
+  gap: 10px;
+  justify-content: end;
+  margin-top: 20px;
+}
+.apple-primary,
+.apple-secondary {
+  border: 0;
+  padding: 7px 15px;
+  border-radius: 7px;
+}
+.apple-primary {
+  color: white;
+  background: #007aff;
+}
+.apple-secondary {
+  color: var(--a-text);
+  background: var(--a-control);
+}
+@media (min-width: 1200px) {
+  .apple-content {
+    padding: 28px 55px 60px;
+  }
+  .apple-product {
+    height: 260px;
+  }
+  .apple-overview {
+    max-width: 760px;
+  }
+}
+@media (max-width: 850px) {
+  .apple-sidebar {
+    width: 210px;
+    padding: 24px 10px;
+  }
+  .apple-content {
+    padding: 20px 22px 40px;
+  }
+  .apple-toolbar {
+    padding: 18px 22px;
+  }
+  .apple-row {
+    font-size: 13px;
+  }
+  .apple-value {
+    font-size: 13px;
+  }
+  .apple-mode-labels span {
+    font-size: 11px;
+  }
+}
+@media (max-width: 650px) {
+  .apple-sidebar {
+    display: none;
+  }
+  .apple-toolbar {
+    min-height: 68px;
+    padding: 14px 17px;
+    border: 0;
+    position: sticky;
+    top: 0;
+  }
+  .apple-toolbar h1 {
+    font-size: 18px;
+  }
+  .apple-toolbar select {
+    width: 78px;
+    font-size: 10px;
+    padding: 5px;
+  }
+  .apple-toolbar-actions {
+    gap: 8px;
+  }
+  .apple-content {
+    padding: 0 16px 35px;
+  }
+  .apple-page {
+    gap: 30px;
+  }
+  .apple-device {
+    padding: 0 0 10px;
+  }
+  .apple-product {
+    height: 220px;
+  }
+  .apple-batteries {
+    padding: 0 1%;
+  }
+  .apple-battery-value {
+    font-size: 18px;
+  }
+  .apple-battery-label {
+    font-size: 10px;
+  }
+  .apple-row {
+    padding: 15px 19px;
+    min-height: 54px;
+    font-size: 15px;
+  }
+  .apple-value {
+    font-size: 14px;
+    max-width: 65%;
+  }
+  .apple-group {
+    border-radius: 22px;
+  }
+  .apple-section-title {
+    font-size: 15px;
+  }
+  .apple-mode {
+    min-height: 55px;
+  }
+  .apple-noise-icon {
+    width: 29px;
+    height: 29px;
+  }
+  .apple-mode-labels span {
+    font-size: 10px;
+  }
+  .apple-note {
+    font-size: 12px;
+  }
+  .apple-row select {
+    font-size: 13px;
+  }
+  .apple-connection {
+    padding: 30px 12px 25px;
+  }
+  .apple-connection h2 {
+    font-size: 23px;
+  }
+  .apple-connection .apple-product {
+    height: 210px;
+  }
+  .apple-popup-batteries {
+    margin: 0 8px 20px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .apple-window * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+.apple-speaker path:first-child {
+  fill: currentColor;
+  stroke: none;
+}
+.apple-speaker path:last-child {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+}
+
+.apple-mode-labels span {
+  min-width: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.apple-content {
+  min-width: 0;
+}
+
+.apple-note a { color:var(--a-blue); text-decoration:none; } .apple-note a:hover { text-decoration:underline; }
+
+.apple-live-status { flex:none; margin:14px 30px 0; padding:11px 15px; border:1px solid var(--a-line); border-radius:10px; font-size:12px; color:var(--a-muted); background:var(--a-card); }
+.apple-live-status.is-error { color:#e36b6b; }
+@media(max-width:650px) { .apple-live-status { margin:0 16px 16px; } }

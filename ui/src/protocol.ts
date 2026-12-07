@@ -274,6 +274,13 @@ type MainInit = { type: 'init' } & Labels &
   };
 
 export type HostToMain =
+  | { type: 'liveSnapshot'; devices: Device[]; state: State | null; selected: DeviceId | null; modelNumber: string | null; service: string; detail: string }
+  | {
+      type: 'batteryScan';
+      status: 'idle' | 'running' | 'finished' | 'error';
+      samples: { sender: number; model: string; receivedAt: string; battery: Batteries }[];
+    }
+  | { type: 'commandStatus'; status: 'pending' | 'confirmed' | 'sent' | 'failed'; detail: string }
   | CommonMessage
   | MainInit
   | { type: 'devices'; devices: Device[]; attached: DeviceId | null }
@@ -309,6 +316,8 @@ export type HostToPopup =
 
 export type MainToHost =
   | { type: 'ready'; page: 'main' }
+  | { type: 'startBatteryScan' | 'stopBatteryScan' }
+  | { type: 'checkAapConnection'; id: DeviceId }
   | { type: 'connect' | 'cancel' | 'disconnect' | 'reconnect'; id: DeviceId }
   | { type: 'setListeningMode'; mode: ListeningMode }
   | { type: 'setToggle'; name: ToggleName; value: boolean }

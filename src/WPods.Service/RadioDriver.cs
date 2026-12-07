@@ -83,6 +83,16 @@ internal static unsafe partial class RadioDriver
     public static bool IsOnWinUsb(string instanceId) =>
         string.Equals(GetService(instanceId), "WinUSB", StringComparison.OrdinalIgnoreCase);
 
+    // Read the current devnode too: a configured driver or an installer success alone
+    // does not establish that the native Bluetooth stack is running after recovery.
+    public static bool IsNativeReady(string instanceId) =>
+        CM_Locate_DevNode(out uint dev, instanceId, 0) == 0
+        && CM_Get_DevNode_Status(out uint status, out uint problem, dev, 0) == 0
+        && problem == 0 && (status & 0x00000008 /* DN_STARTED */) != 0
+        && (status & 0x00000100 /* DN_NEED_RESTART */) == 0
+        && GetService(dev) is { Length: > 0 } service
+        && !service.Equals("WinUSB", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>New driver installed but not running (DN_NEED_RESTART), as something still has the adapter open.</summary>
     public static bool NeedsRestart(string instanceId) =>
         CM_Locate_DevNode(out uint dev, instanceId, 0) == 0
@@ -607,7 +617,12 @@ internal static unsafe partial class RadioDriver
                 throw new Win32Exception();
             }
             var chosen = new SpDrvinfoData { CbSize = sizeof(SpDrvinfoData) };
-            if (!SetupDiGetSelectedDriver(set, ref dev, ref chosen) || !DiInstallDevice(0, set, ref dev, ref chosen, 0, out int reboot))
+            if (!SetupDiGetSelectedDriver(set, ref dev, ref chosen))
+            {
+                throw new Win32Exception();
+            }
+            Log.Info("radio", $"entering DiInstallDevice for \"{chosen.Description}\"; {DescribeState(instanceId)}");
+            if (!DiInstallDevice(0, set, ref dev, ref chosen, 0, out int reboot))
             {
                 throw new Win32Exception();
             }
@@ -937,3 +952,5 @@ internal static unsafe partial class RadioDriver
     [LibraryImport("cfgmgr32.dll", EntryPoint = "CM_Get_Device_Interface_ListW")]
     private static partial uint CM_Get_Device_Interface_List(in Guid interfaceClass, char* deviceId, char* buffer, uint length, uint flags);
 }
+
+

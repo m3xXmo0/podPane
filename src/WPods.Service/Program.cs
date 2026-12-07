@@ -14,9 +14,25 @@ return args.FirstOrDefault() switch
     "--replug" => RadioDriver.Find(out _) is { } radio && RadioDriver.CyclePort(radio) ? 0 : 1,
     "--guard" => Guard(),
     "--status" => ServiceSetup.Status(),
+    "--check-native" => CheckNative(),
     null => RunService(),
     _ => Usage(),
 };
+
+// Read-only recovery check: no engine, service start, driver install or USB cycle.
+static int CheckNative()
+{
+    string? id = RadioDriver.Find(out string reason);
+    if (id is null)
+    {
+        Console.Error.WriteLine($"No Bluetooth adapter found: {reason}");
+        return 2;
+    }
+    bool ready = RadioDriver.IsNativeReady(id);
+    Console.WriteLine($"Native Bluetooth ready: {ready}");
+    Console.WriteLine(RadioDriver.DescribeState(id));
+    return ready ? 0 : 1;
+}
 
 static int Guard()
 {
@@ -44,7 +60,7 @@ static int RunService()
 
 static int Usage()
 {
-    Console.Error.WriteLine("usage: WPods.Service.exe [--install | --stop | --uninstall | --restore-native | --replug | --guard | --status]");
+    Console.Error.WriteLine("usage: WPods.Service.exe [--install | --stop | --uninstall | --restore-native | --replug | --guard | --status | --check-native]");
     return 2;
 }
 
@@ -93,7 +109,9 @@ internal sealed class WPodsService : ServiceBase
     protected override void OnShutdown()
     {
         Log.Info("service", "shutdown");
-        _engine?.Stop(restoreNative: false);
+        // The first hardware trials use a manual-start service. Leaving WinUSB bound would leave Bluetooth
+        // without a running proxy after the next boot. Return the adapter even on a normal shutdown.
+        _engine?.Stop(restoreNative: true);
     }
 }
 
@@ -238,3 +256,4 @@ internal static class ServiceSetup
         return p.ExitCode;
     }
 }
+
