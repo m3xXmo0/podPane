@@ -832,3 +832,36 @@ canvas:focus-visible {
 .apple-live-status { flex:none; margin:14px 30px 0; padding:11px 15px; border:1px solid var(--a-line); border-radius:10px; font-size:12px; color:var(--a-muted); background:var(--a-card); }
 .apple-live-status.is-error { color:#e36b6b; }
 @media(max-width:650px) { .apple-live-status { margin:0 16px 16px; } }
+/* Live: battery measurement and lock reasons */
+.apple-estimate { display:flex; flex-direction:column; align-items:center; gap:2px; margin:-4px 0 14px; text-align:center; }
+.apple-estimate .apple-note { margin:6px 18px 0; max-width:520px; }
+.apple-scan { color:var(--a-blue); background:var(--a-card); border:1px solid var(--a-line); border-radius:999px; padding:7px 16px; font:inherit; font-size:13px; cursor:pointer; }
+.apple-scan:disabled { color:var(--a-muted); cursor:default; }
+.apple-scan:focus-visible, .apple-disconnect:focus-visible { outline:2px solid var(--a-blue); outline-offset:2px; }
+.apple-lock:before { content:"🔒 "; }
+.apple-page > .apple-lock:first-child { margin:0 18px 16px; }
+/* Tray panel (live/panel.tsx) */
+body:has(.pp-panel) { height:auto; background:var(--a-side); overflow:hidden; user-select:none; }
+.pp-panel { display:flex; flex-direction:column; gap:10px; padding:14px; outline:none; }
+.pp-head { display:flex; gap:11px; align-items:center; padding:2px 4px 4px; }
+.pp-head > .wp-icon { width:30px; height:30px; flex:none; color:var(--a-text); }
+.pp-head h1 { margin:0; font-size:15px; font-weight:600; line-height:1.25; overflow-wrap:anywhere; }
+.pp-link { display:block; font-size:12px; color:var(--a-muted); margin-top:2px; }
+.pp-link:before { content:""; display:inline-block; width:7px; height:7px; border-radius:50%; background:#63d976; margin-right:6px; vertical-align:1px; }
+.pp-link.offline:before { background:#8a8a90; }
+.pp-card { background:var(--a-card); border:1px solid var(--a-line); border-radius:14px; padding:12px; display:flex; flex-direction:column; gap:8px; }
+.pp-cells { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; text-align:center; }
+.pp-cell-label { display:block; font-size:11px; color:var(--a-muted); }
+.pp-cell strong { display:block; font-size:14px; font-weight:600; margin-top:2px; }
+.pp-label { font-size:12px; font-weight:600; color:var(--a-muted); }
+.pp-note, .pp-lock { margin:0; font-size:12px; line-height:1.45; color:var(--a-muted); }
+.pp-lock:before { content:"🔒 "; }
+.pp-modes { display:grid; grid-template-columns:repeat(2, 1fr); gap:6px; }
+.pp-button, .pp-mode { font:inherit; font-size:13px; color:var(--a-text); background:var(--a-control); border:1px solid transparent; border-radius:9px; padding:7px 10px; cursor:pointer; }
+.pp-mode[aria-pressed="true"] { background:var(--a-blue); color:#fff; }
+.pp-button:hover:not(:disabled), .pp-mode:hover:not(:disabled) { border-color:var(--a-line); }
+.pp-button:disabled, .pp-mode:disabled { opacity:.55; cursor:default; }
+.pp-button:focus-visible, .pp-mode:focus-visible, .pp-panel:focus-visible { outline:2px solid var(--a-blue); outline-offset:2px; }
+.pp-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.pp-primary { background:var(--a-blue); color:#fff; }
+[hidden] { display:none !important; }

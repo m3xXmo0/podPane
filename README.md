@@ -1,35 +1,48 @@
 # PodPane
 
-**AirPods-Einstellungen für Windows.**
+English · [Deutsch](README.de.md)
 
-PodPane ist eine eigenständige Weiterentwicklung von [WPods](https://github.com/FPNDev/wpods) von FPNDev und Mitwirkenden. Diese Version vom 07.12.2026 ergänzt ein separates Windows-Einstellungsfenster mit 3D-Ansicht und einen passiven Akkuempfang über den normalen Windows-Bluetooth-Treiber.
+**AirPods settings for Windows.**
 
-## Funktionsstand
+PodPane is an independent project based on [WPods](https://github.com/FPNDev/wpods) by FPNDev and contributors. As of December 7, 2026, PodPane adds a dedicated Windows settings window with a 3D view and a passive battery scan that uses the standard Windows Bluetooth driver.
 
-| Funktion | Stand |
+![PodPane settings preview in English with a 3D view of the AirPods and their case](docs/screenshots/podpane-preview-en.png)
+
+*PodPane browser preview with simulated battery levels and settings.*
+
+## Feature status
+
+| Feature | Status |
 | --- | --- |
-| Akku-Diagnose | Mit echten AirPods 5 mit kabellosem Ladecase getestet. Zeigt grobe Akkustufen, Ladezustand und Empfangszeit pro Bluetooth-Funkquelle an. |
-| AirPods-Erkennung | Das Einstellungsfenster liest gekoppelte AirPods aus Windows aus und zeigt die passende Modellvariante an. |
-| AAP-Verbindungstest | Der manuelle Test ist vorbereitet und mit simulierten Geräteantworten geprüft. Er benötigt einen geladenen kompatiblen Bluetooth-Profiltreiber. |
-| Geräuschunterdrückung und Transparenz | Auf dem Testgerät noch offen. |
+| Battery diagnostics | Tested with AirPods 5 with a Wireless Charging Case. Shows approximate battery levels, charging status, and the time of the last report from each Bluetooth source. |
+| AirPods detection | Lists AirPods paired with Windows and shows the detected model variant. Shows whether Windows reports an active Bluetooth connection and updates while the app is open (tested with simulated states; check on real hardware pending). |
+| Tray panel | A compact panel above the PodPane icon in the notification area next to the clock. Opens on click (Escape or a click outside closes it) and after a short hover without taking keyboard focus. Tested with simulated data; hover on real Windows 11 pending. |
+| AAP connection check | The manual check has been tested with simulated device responses. It requires a compatible Bluetooth profile driver to be installed and running. |
+| Noise cancellation and Transparency mode | Still unverified on the test device. |
 
-Unter **Batterie → Akku-Diagnose** lässt sich der passive Empfang für 30 Sekunden starten. Funkquellen erscheinen separat. Fehlende Werte werden als unbekannt angezeigt.
+Use **Measure Battery** on the main page or in the tray panel to start a 30-second passive scan. The panel measures again when opened if the last scan is older than two minutes. Values are approximate and matched by model only. The detailed list remains under **Battery → Battery Diagnostics**.
 
-Die [technische Dokumentation](FUNCTIONAL-STATUS.md) enthält den Hardwaretest, die Softwaretests und die Ergebnisse der bisherigen Treiberversuche.
+Closing the window keeps PodPane in the notification area. Windows 11 may first hide the icon behind the `^` arrow; drag it next to the clock or turn it on under *Settings → Personalization → Taskbar → Other system tray icons*. Right-click the icon to exit.
 
-## Aus dem Quellcode starten
+Open **Battery → Battery Diagnostics** to start a 30-second passive scan. Readings are listed by Bluetooth source. Missing readings appear as unknown.
 
-Voraussetzungen sind Windows 11 x64, PowerShell 7, Node.js mit npm, das [.NET 10 SDK](global.json) in der dort angegebenen Version oder einem kompatiblen Patchstand sowie die WebView2 Runtime.
+PodPane starts in German if the Windows display language is German and in English otherwise. Select **Appearance → Language** to set your preference.
 
-Führe im Projektordner aus:
+The [technical status notes (German)](FUNCTIONAL-STATUS.md) cover the hardware test, software tests, and previous driver experiments.
+
+## Build and run from source
+
+You need Windows 11 x64, PowerShell 7, Node.js with npm, the [.NET 10 SDK version listed in global.json](global.json) or a compatible patch release, and the WebView2 Runtime.
+
+Run these commands from the project directory.
 
 ~~~powershell
 pwsh -NoProfile -File tools/build-settings.ps1
 pwsh -NoProfile -File start-settings.ps1
 ~~~
 
-Das Buildskript baut die App und den Dienst lokal und führt die Regressionstests aus. Der normale App-Start verwendet den vorhandenen Windows-Bluetooth-Treiber für die Akku-Diagnose. Die Adapterübernahme ist ein separater experimenteller Ablauf. Der historische Treiberversuch und der Rückweg stehen im [technischen Status](FUNCTIONAL-STATUS.md).
+The build script compiles the app and service locally and runs the regression tests. The app uses the existing Windows Bluetooth driver for battery diagnostics. Bluetooth adapter takeover is experimental. The [technical status notes](FUNCTIONAL-STATUS.md) document the previous takeover attempt and recovery procedure.
 
-## Herkunft und Lizenz
+## Credits and license
 
-Der Quellcode steht unter der [GNU General Public License Version 3](LICENSE). Die [Hinweise zu Drittkomponenten](THIRD-PARTY-NOTICES.txt) und die [Namensnennung für das 3D-Modell](ui/src/preview/assets/ATTRIBUTION.md) dokumentieren die jeweiligen Quellen und Lizenzen.
+The source code is licensed under the [GNU General Public License Version 3](LICENSE). See the [third-party notices](THIRD-PARTY-NOTICES.txt) and [3D model attribution](ui/src/preview/assets/ATTRIBUTION.md) for their respective sources and licenses.

@@ -360,6 +360,7 @@ internal sealed class MessageWriter
         w.WriteString("art", model.Art);
         WriteCaps(w, d.Capabilities, d.ModelNumber);
         w.WriteString("conn", conn);
+        w.WriteBoolean("linkUp", d.LinkUp);
         w.WriteBoolean("hasKeys", d.HasKeys);
         if (batteries is { } b)
         {

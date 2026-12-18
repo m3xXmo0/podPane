@@ -9,7 +9,9 @@ import type {
   ToggleName,
   Capability,
 } from "../protocol";
+import { changeLanguage, language, languagePreference, tr } from "./language";
 import { createProduct, type ProductView } from "./product";
+import { estimate, linkOf, linkText, lockReason, scanButtonText, scanText } from "../live/status";
 
 type Page =
   | "main"
@@ -23,20 +25,24 @@ let device: Device | null = null;
 let state: State | null = null;
 let page: Page = "main";
 const liveMode = document.documentElement.dataset.runtime === 'live';
-let deviceName = liveMode ? 'AirPods' : "AirPods von Mo";
-let liveDetail = 'Die Verbindung wird geprüft …';
+let deviceName = liveMode ? "AirPods" : "AirPods (Demo)";
+let liveDetail = tr("Die Verbindung wird geprüft …", "Checking the connection …");
 let commandDetail = '';
 let commandBusy = false;
 let liveRendered = false;
 let liveModelNumber: string | null = null;
+let aapDriver = false;
 let batteryScan: Extract<HostToMain, { type: 'batteryScan' }> = {
   type: 'batteryScan', status: 'idle', samples: [],
 };
 let liveBanner!: HTMLDivElement;
-let appearance: "light" | "dark" | "auto" = "dark";
+const themeKey = "podpane.theme";
+const savedTheme = localStorage.getItem(themeKey);
+let appearance: "light" | "dark" | "auto" =
+  savedTheme === "light" || savedTheme === "dark" || savedTheme === "auto" ? savedTheme : liveMode ? "auto" : "dark";
 let motion = true;
 let mediaVolume = 45;
-let stemSide = "Links";
+let stemSide = tr("Links", "Left");
 let updates: (() => void)[] = [];
 let product: ProductView | null = null;
 let popupProduct: ProductView | null = null;
@@ -55,20 +61,21 @@ const canControl = (capability?: Capability): boolean => connected() && (!liveMo
 const titles: Record<Page, string> = {
   main: "AirPods",
   audio: "Audio & Routing",
-  controls: "Steuerungen & Gesten",
-  accessibility: "Bedienungshilfen",
-  battery: "Batterie",
-  appearance: "Darstellung",
-  stem: "Drücken und halten",
+  controls: tr("Steuerungen & Gesten", "Controls & Gestures"),
+  accessibility: tr("Bedienungshilfen", "Accessibility"),
+  battery: tr("Batterie", "Battery"),
+  appearance: tr("Darstellung", "Appearance"),
+  stem: tr("Drücken und halten", "Press and Hold"),
 };
 const refresh = (): void => {
   title.textContent =
     page === "main" ? deviceName : page === "stem" ? stemSide : titles[page];
   sidebarName.textContent = deviceName;
-  status.textContent = liveMode ? (connected() ? 'Steuerverbindung aktiv' : device ? 'In Windows gekoppelt' : 'Nicht verbunden') : connected()
-    ? "Verbunden · Vorschau"
-    : "Nicht verbunden · Vorschau";
-  status.classList.toggle("offline", !connected());
+  const link = linkOf(device);
+  status.textContent = liveMode ? linkText(link) : connected()
+    ? tr("Verbunden · Vorschau", "Connected · Preview")
+    : tr("Nicht verbunden · Vorschau", "Not connected · Preview");
+  status.classList.toggle("offline", liveMode ? link === "none" || link === "paired" : !connected());
   liveBanner.hidden = !liveMode;
   liveBanner.textContent = commandDetail || liveDetail;
   back.hidden = page === "main";
@@ -137,7 +144,7 @@ const link = (
     </button>
   ) as HTMLButtonElement;
   button.disabled = !supported;
-  if (!supported) button.title = "Unter Windows noch nicht verfügbar";
+  if (!supported) button.title = tr("Unter Windows noch nicht verfügbar", "Not yet available on Windows");
   return button;
 };
 const toggle = (label: string, name: ToggleName): HTMLElement => {
@@ -169,6 +176,7 @@ const select = (
   label: string,
   options: [string, string][],
   current: () => string,
+  capability: Capability,
   change: (value: string) => void,
 ): HTMLElement => {
   let input!: HTMLSelectElement;
@@ -192,7 +200,7 @@ const select = (
   }
   updates.push(() => {
     input.value = current();
-    input.disabled = !canControl(label === 'Mikrofon' ? 'micSide' : label === 'Geschwindigkeit' ? 'pressSpeed' : 'holdDuration');
+    input.disabled = !canControl(capability);
   });
   return el;
 };
@@ -223,7 +231,7 @@ const ring = (
   let value!: HTMLElement;
   let bolt!: HTMLElement;
   const label =
-    part === "left" ? "Links" : part === "right" ? "Rechts" : "Ladecase";
+    part === "left" ? tr("Links", "Left") : part === "right" ? tr("Rechts", "Right") : tr("Ladecase", "Charging Case");
   const el = (
     <div class={compact ? "apple-battery compact" : "apple-battery"}>
       <div class="apple-ring-wrap">
@@ -245,15 +253,17 @@ const ring = (
     </div>
   ) as HTMLElement;
   updates.push(() => {
-    const level = connected() ? state?.battery[part] : null;
+    // Without AAP the live window shows the passive scan's approximate value, marked as such.
+    const approximate = liveMode && !connected();
+    const level = approximate ? estimate(device, batteryScan)?.battery[part] : connected() ? state?.battery[part] : null;
     const pct = level?.pct ?? 0;
     arc.setAttribute("stroke-dasharray", `${pct * 1.0053} 100.53`);
     el.classList.toggle("low", pct < 20);
     bolt.hidden = !level?.charging;
-    value.textContent = level ? `${pct} %` : "—";
+    value.textContent = level ? `${approximate ? tr("ca. ", "≈ ") : ""}${pct} %` : "—";
     el.setAttribute(
       "aria-label",
-      `${label}: ${level ? `${pct} Prozent${level.charging ? ", wird geladen" : ""}` : "nicht verbunden"}`,
+      `${label}: ${level ? `${approximate ? tr("ungefähr ", "approximately ") : ""}${pct} ${tr("Prozent", "percent")}${level.charging ? tr(", wird geladen", ", charging") : ""}` : tr("unbekannt", "unknown")}`,
     );
   });
   return el;
@@ -268,7 +278,7 @@ const volume = (tone = false): HTMLElement => {
         type="range"
         min="0"
         max="100"
-        aria-label={tone ? "Tonlautstärke" : "Lautstärke"}
+        aria-label={tone ? tr("Tonlautstärke", "Tone Volume") : tr("Lautstärke", "Volume")}
         ref={input}
         oninput={() => {
           const value = Number(input.value);
@@ -306,7 +316,7 @@ const showConnection = (): void => {
       <button
         type="button"
         class="apple-dialog-close"
-        aria-label="Schließen"
+        aria-label={tr("Schließen", "Close")}
         onclick={closeDialog}
       >
         <Icon name="close" />
@@ -314,7 +324,7 @@ const showConnection = (): void => {
       <h2>{deviceName}</h2>
       {popupProduct.el}
       <div class="apple-popup-batteries" ref={popupBatteries} />
-      <p class="apple-note">{liveMode ? 'Batteriestand der verbundenen AirPods' : 'Vorschau · Beispieldaten'}</p>
+      <p class="apple-note">{liveMode ? tr("Batteriestand der verbundenen AirPods", "Battery levels of connected AirPods") : tr("Vorschau · Beispieldaten", "Preview · Sample data")}</p>
     </div>
   );
   // Popup battery subscriptions live only while it is open.
@@ -353,13 +363,13 @@ const rename = (): void => {
       }}
     >
       <h2>Name</h2>
-      <input aria-label="Name der AirPods" ref={nameInput} />
+      <input aria-label={tr("Name der AirPods", "AirPods name")} ref={nameInput} />
       <div>
         <button type="button" class="apple-secondary" onclick={closeDialog}>
-          Abbrechen
+          {tr("Abbrechen", "Cancel")}
         </button>
         <button type="submit" class="apple-primary">
-          Fertig
+          {tr("Fertig", "Done")}
         </button>
       </div>
     </form>
@@ -373,23 +383,34 @@ const rename = (): void => {
 const main = (): HTMLElement => {
   product = createProduct();
   product.setMotion(motion);
-  const checkConnection = liveMode ? link("Steuerverbindung prüfen", () => {
+  const checkConnection = liveMode ? link(tr("Steuerverbindung prüfen", "Check control connection"), () => {
     if (device) post({type: 'checkAapConnection', id: device.id});
   }, "", "blue") : null;
   if (checkConnection) {
-    updates.push(() => { checkConnection.disabled = !device || connected() || commandBusy; });
+    updates.push(() => {
+      checkConnection.disabled = !device || connected() || commandBusy || !aapDriver;
+      checkConnection.title = aapDriver ? "" : tr("Der NTPodsAAP-Profiltreiber ist auf diesem PC nicht installiert.", "The NTPodsAAP profile driver is not installed on this PC.");
+    });
   }
   const choices: { id: ListeningMode; label: string }[] = [
-    { id: "off", label: "Aus" },
-    { id: "transparency", label: "Transparenz" },
-    { id: "adaptive", label: "Adaptiv" },
-    { id: "noiseCancellation", label: "Geräuschunterdrückung" },
+    { id: "off", label: tr("Aus", "Off") },
+    { id: "transparency", label: tr("Transparenz", "Transparency") },
+    { id: "adaptive", label: tr("Adaptiv", "Adaptive") },
+    { id: "noiseCancellation", label: tr("Geräuschunterdrückung", "Noise Cancellation") },
   ];
   let bar!: HTMLDivElement;
   let labels!: HTMLDivElement;
+  const modeLock = footnote("");
+  modeLock.classList.add("apple-lock");
+  updates.push(() => {
+    const reason = liveMode ? lockReason(device, state, aapDriver) : null;
+    modeLock.hidden = !reason;
+    modeLock.textContent = reason ?? "";
+  });
+  const liveBattery = liveMode ? batteryEstimate() : null;
   const el = (
     <div class="apple-page apple-overview">
-      <section class="apple-device" aria-label="AirPods und Batteriestand">
+      <section class="apple-device" aria-label={tr("AirPods und Batteriestand", "AirPods and battery levels")}>
         {product.el}
         <div class="apple-batteries">
           {ring("left")}
@@ -397,39 +418,41 @@ const main = (): HTMLElement => {
           {ring("case")}
         </div>
       </section>
+      {liveBattery}
       {group(link("Name", rename, deviceName, '', !liveMode))}
       <section class="apple-noise">
-        <h2 class="apple-section-title">Hörmodus</h2>
+        <h2 class="apple-section-title">{tr("Hörmodus", "Listening Mode")}</h2>
         <div
           class="apple-mode-bar"
           role="group"
-          aria-label="Hörmodus"
+          aria-label={tr("Hörmodus", "Listening Mode")}
           ref={bar}
         />
         <div class="apple-mode-labels" aria-hidden="true" ref={labels} />
+        {modeLock}
       </section>
       <section>
-        {heading("Lautstärke")}
+        {heading(tr("Lautstärke", "Volume"))}
         {volume()}
-        {footnote(liveMode ? 'Die Windows-Lautstärke wird in dieser ersten Geräteanbindung noch nicht verändert.' : 'Die Lautstärke wird in dieser Vorschau simuliert.')}
+        {footnote(liveMode ? tr("Die Windows-Lautstärke wird in dieser ersten Geräteanbindung noch nicht verändert.", "Windows volume control is not available in this version.") : tr("Die Lautstärke wird in dieser Vorschau simuliert.", "Volume is simulated in this preview."))}
       </section>
       {group(
         link("Audio & Routing", () => go("audio"), "", "pink"),
-        link("Steuerungen & Gesten", () => go("controls"), "", "gray"),
-        link("Live-Übersetzung (Beta)", () => {}, "", "teal", false),
-        link("Bedienungshilfen", () => go("accessibility"), "", "blue"),
+        link(tr("Steuerungen & Gesten", "Controls & Gestures"), () => go("controls"), "", "gray"),
+        link(tr("Live-Übersetzung (Beta)", "Live Translation (Beta)"), () => {}, "", "teal", false),
+        link(tr("Bedienungshilfen", "Accessibility"), () => go("accessibility"), "", "blue"),
       )}
       {group(
-        link("Batterie", () => go("battery"), "", "green"),
-        link("Wo ist?", () => {}, "", "green", false),
+        link(tr("Batterie", "Battery"), () => go("battery"), "", "green"),
+        link(tr("Wo ist?", "Find My"), () => {}, "", "green", false),
       )}
       <section>
-        {heading("Info")}
+        {heading(tr("Info", "About"))}
         {group(
-          row("Modellname", liveMode ? device?.model ?? '—' : 'AirPods 5 (kabellos laden)'),
-          row("Modellnummer", liveMode ? liveModelNumber ?? '—' : '—'),
-          row("Seriennummer", "—"),
-          row("Version", "—"),
+          row(tr("Modellname", "Model Name"), liveMode ? device?.model ?? '—' : tr("AirPods 5 (kabellos laden)", "AirPods 5 (Wireless Charging Case)")),
+          row(tr("Modellnummer", "Model Number"), liveMode ? liveModelNumber ?? '—' : '—'),
+          row(tr("Seriennummer", "Serial Number"), "—"),
+          row(tr("Version", "Version"), "—"),
           ...(checkConnection ? [checkConnection] : []),
         )}
       </section>
@@ -445,10 +468,10 @@ const main = (): HTMLElement => {
             });
         }}
       >
-        {liveMode ? 'Bluetooth-Einstellungen öffnen' : connected() ? 'Verbindung trennen' : 'Verbinden'}
+        {liveMode ? tr("Bluetooth-Einstellungen öffnen", "Open Bluetooth Settings") : connected() ? tr("Verbindung trennen", "Disconnect") : tr("Verbinden", "Connect")}
       </button>
       {footnote(
-        liveMode ? 'Grau dargestellte Funktionen sind noch nicht verfügbar. Fehlende Gerätewerte werden als — angezeigt.' : 'Vorschau · Beispieldaten. Grau dargestellte Apple-Funktionen sind unter Windows noch nicht verfügbar.',
+        liveMode ? tr("Grau dargestellte Funktionen sind noch nicht verfügbar. Fehlende Gerätewerte werden als — angezeigt.", "Grayed-out features are unavailable. Missing device readings appear as a dash.") : tr("Vorschau · Beispieldaten. Grau dargestellte Apple-Funktionen sind unter Windows noch nicht verfügbar.", "Preview · Sample data. Grayed-out Apple features are not yet available on Windows."),
       )}
     </div>
   ) as HTMLElement;
@@ -461,7 +484,7 @@ const main = (): HTMLElement => {
         aria-pressed="false"
         onclick={() => {
           post({ type: "setListeningMode", mode: choice.id });
-          announcements.textContent = `Hörmodus: ${choice.label}`;
+          announcements.textContent = `${tr("Hörmodus", "Listening Mode")}: ${choice.label}`;
         }}
       >
         {noiseIcon(choice.id)}
@@ -471,7 +494,7 @@ const main = (): HTMLElement => {
     const label = document.createElement("span");
     label.textContent =
       choice.id === "noiseCancellation"
-        ? "Geräuschunter-\ndrückung"
+        ? tr("Geräuschunter-\ndrückung", "Noise\nCancellation")
         : choice.label;
     labels.append(label);
     updates.push(() => {
@@ -485,7 +508,7 @@ const main = (): HTMLElement => {
   const disconnect = el.lastElementChild
     ?.previousElementSibling as HTMLButtonElement;
   updates.push(() => {
-    disconnect.textContent = liveMode ? 'Bluetooth-Einstellungen öffnen' : connected() ? 'Verbindung trennen' : 'Verbinden';
+    disconnect.textContent = liveMode ? tr("Bluetooth-Einstellungen öffnen", "Open Bluetooth Settings") : connected() ? tr("Verbindung trennen", "Disconnect") : tr("Verbinden", "Connect");
   });
   return el;
 };
@@ -493,38 +516,39 @@ const audio = (): HTMLElement =>
   (
     <div class="apple-page">
       <section>
-        {group(toggle("Personalisierte Lautstärke", "personalizedVolume"))}
+        {group(toggle(tr("Personalisierte Lautstärke", "Personalized Volume"), "personalizedVolume"))}
         {footnote(
-          "Passt die Lautstärke von Medien entsprechend deiner Umgebung an.",
+          tr("Passt die Lautstärke von Medien entsprechend deiner Umgebung an.", "Adjusts media volume based on your surroundings."),
         )}
       </section>
       <section>
-        {group(toggle("Konversationserkennung", "conversationAwareness"))}
-        {footnote("Reduziert die Medienlautstärke, wenn du sprichst.")}
+        {group(toggle(tr("Konversationserkennung", "Conversation Awareness"), "conversationAwareness"))}
+        {footnote(tr("Reduziert die Medienlautstärke, wenn du sprichst.", "Lowers media volume when you start speaking."))}
       </section>
       {group(link("Equalizer", () => {}, "", "", false))}
       <section>
-        {group(toggle("Automatische Ohrerkennung", "earDetection"))}
+        {group(toggle(tr("Automatische Ohrerkennung", "Automatic Ear Detection"), "earDetection"))}
         {footnote(
-          "Pausiert die Wiedergabe, wenn du einen AirPod herausnimmst.",
+          tr("Pausiert die Wiedergabe, wenn du einen AirPod herausnimmst.", "Pauses playback when you take out an AirPod."),
         )}
       </section>
       <section>
-        {heading("3D-Audio")}
-        {group(link("Personalisiertes 3D-Audio", () => {}, "", "", false))}
+        {heading(tr("3D-Audio", "Spatial Audio"))}
+        {group(link(tr("Personalisiertes 3D-Audio", "Personalized Spatial Audio"), () => {}, "", "", false))}
         {footnote(
-          "Personalisiertes 3D-Audio von Apple ist in dieser Windows-Vorschau nicht verfügbar.",
+          tr("Personalisiertes 3D-Audio von Apple ist in dieser Windows-Vorschau nicht verfügbar.", "Apple’s Personalized Spatial Audio is unavailable in this Windows preview."),
         )}
       </section>
       {group(
         select(
-          "Mikrofon",
+          tr("Mikrofon", "Microphone"),
           [
-            ["automatic", "Automatisch"],
-            ["left", "Immer links"],
-            ["right", "Immer rechts"],
+            ["automatic", tr("Automatisch", "Automatic")],
+            ["left", tr("Immer links", "Always Left")],
+            ["right", tr("Immer rechts", "Always Right")],
           ],
           () => state?.micSide ?? "automatic",
+            "micSide",
           (value) => {
             if (value === "automatic" || value === "left" || value === "right")
               post({ type: "setMicSide", side: value });
@@ -537,40 +561,40 @@ const controls = (): HTMLElement =>
   (
     <div class="apple-page">
       <section>
-        {heading("AirPod gedrückt halten")}
+        {heading(tr("AirPod gedrückt halten", "Press and Hold AirPods"))}
         {group(
           link(
-            "Links",
+            tr("Links", "Left"),
             () => {
-              stemSide = "Links";
+              stemSide = tr("Links", "Left");
               go("stem");
             },
-            "Hörmodus",
+            tr("Hörmodus", "Listening Mode"),
           ),
           link(
-            "Rechts",
+            tr("Rechts", "Right"),
             () => {
-              stemSide = "Rechts";
+              stemSide = tr("Rechts", "Right");
               go("stem");
             },
-            "Hörmodus",
+            tr("Hörmodus", "Listening Mode"),
           ),
         )}
-        {footnote("Die Modusauswahl gilt in der Vorschau für beide AirPods.")}
+        {footnote(tr("Die Modusauswahl gilt in der Vorschau für beide AirPods.", "Mode selection applies to both AirPods in the preview."))}
       </section>
       <section>
-        {heading("Anrufsteuerung")}
+        {heading(tr("Anrufsteuerung", "Call Controls"))}
         {group(
-          row("Anruf annehmen", "Einmal drücken"),
-          link("Ton aus & Ton ein", () => {}, "Zweimal drücken", "", false),
-          link("Anruf beenden", () => {}, "Einmal drücken", "", false),
+          row(tr("Anruf annehmen", "Answer Call"), tr("Einmal drücken", "Press Once")),
+          link(tr("Ton aus & Ton ein", "Mute & Unmute"), () => {}, tr("Zweimal drücken", "Press Twice"), "", false),
+          link(tr("Anruf beenden", "End Call"), () => {}, tr("Einmal drücken", "Press Once"), "", false),
         )}
       </section>
-      {group(link("Kopfgesten", () => {}, "Aus", "", false))}
+      {group(link(tr("Kopfgesten", "Head Gestures"), () => {}, tr("Aus", "Off"), "", false))}
       <section>
-        {group(link("Kamerafernbedienung", () => {}, "Aus", "", false))}
+        {group(link(tr("Kamerafernbedienung", "Camera Remote"), () => {}, tr("Aus", "Off"), "", false))}
         {footnote(
-          "Kopfgesten und Kamerafernbedienung sind unter Windows noch nicht verfügbar.",
+          tr("Kopfgesten und Kamerafernbedienung sind unter Windows noch nicht verfügbar.", "Head Gestures and Camera Remote are not yet available on Windows."),
         )}
       </section>
     </div>
@@ -579,16 +603,17 @@ const accessibility = (): HTMLElement =>
   (
     <div class="apple-page">
       <section>
-        {heading("Drückgeschwindigkeit")}
+        {heading(tr("Drückgeschwindigkeit", "Press Speed"))}
         {group(
           select(
-            "Geschwindigkeit",
+            tr("Geschwindigkeit", "Speed"),
             [
-              ["default", "Standard"],
-              ["slower", "Langsamer"],
-              ["slowest", "Am langsamsten"],
+              ["default", tr("Standard", "Default")],
+              ["slower", tr("Langsamer", "Slower")],
+              ["slowest", tr("Am langsamsten", "Slowest")],
             ],
             () => state?.pressSpeed ?? "default",
+            "pressSpeed",
             (value) => {
               if (
                 value === "default" ||
@@ -601,16 +626,17 @@ const accessibility = (): HTMLElement =>
         )}
       </section>
       <section>
-        {heading("Dauer des Gedrückthaltens")}
+        {heading(tr("Dauer des Gedrückthaltens", "Press and Hold Duration"))}
         {group(
           select(
-            "Dauer",
+            tr("Dauer", "Duration"),
             [
-              ["default", "Standard"],
-              ["shorter", "Kürzer"],
-              ["shortest", "Am kürzesten"],
+              ["default", tr("Standard", "Default")],
+              ["shorter", tr("Kürzer", "Shorter")],
+              ["shortest", tr("Am kürzesten", "Shortest")],
             ],
             () => state?.holdDuration ?? "default",
+            "holdDuration",
             (value) => {
               if (
                 value === "default" ||
@@ -622,23 +648,23 @@ const accessibility = (): HTMLElement =>
           ),
         )}
       </section>
-      {group(toggle("Geräuschunterdrückung mit einem AirPod", "oneBudAnc"))}
+      {group(toggle(tr("Geräuschunterdrückung mit einem AirPod", "Noise Cancellation with One AirPod"), "oneBudAnc"))}
       <section>
-        {heading("Tonlautstärke")}
+        {heading(tr("Tonlautstärke", "Tone Volume"))}
         {group(volume(true))}
-        {footnote("Lautstärke der Hinweistöne deiner AirPods.")}
+        {footnote(tr("Lautstärke der Hinweistöne deiner AirPods.", "Adjusts the volume of AirPods alerts."))}
       </section>
     </div>
   ) as HTMLElement;
 const stem = (): HTMLElement => {
   const el = document.createElement("div");
   el.className = "apple-page";
-  el.append(heading("Hörmodi zum Wechseln auswählen"));
+  el.append(heading(tr("Hörmodi zum Wechseln auswählen", "Choose Listening Modes")));
   const modes: { id: ListeningMode; label: string }[] = [
-    { id: "off", label: "Aus" },
-    { id: "transparency", label: "Transparenz" },
-    { id: "adaptive", label: "Adaptiv" },
-    { id: "noiseCancellation", label: "Geräuschunterdrückung" },
+    { id: "off", label: tr("Aus", "Off") },
+    { id: "transparency", label: tr("Transparenz", "Transparency") },
+    { id: "adaptive", label: tr("Adaptiv", "Adaptive") },
+    { id: "noiseCancellation", label: tr("Geräuschunterdrückung", "Noise Cancellation") },
   ];
   const rows = modes.map((mode) => {
     let check!: HTMLElement;
@@ -653,7 +679,7 @@ const stem = (): HTMLElement => {
             ? device.stemModes.filter((item) => item !== mode.id)
             : [...device.stemModes, mode.id];
           if (next.length < 2) {
-            announcements.textContent = "Wähle mindestens zwei Hörmodi aus.";
+            announcements.textContent = tr("Wähle mindestens zwei Hörmodi aus.", "Choose at least two listening modes.");
             return;
           }
           post({ type: "setStemModes", id: device.id, modes: next });
@@ -676,7 +702,7 @@ const stem = (): HTMLElement => {
   el.append(
     group(...rows),
     footnote(
-      "Wähle mindestens zwei Hörmodi. Drücken und Halten wechselt zwischen diesen Modi.",
+      tr("Wähle mindestens zwei Hörmodi. Drücken und Halten wechselt zwischen diesen Modi.", "Choose at least two listening modes. Press and hold to cycle through them."),
     ),
   );
   return el;
@@ -689,20 +715,20 @@ const batteryDiagnosis = (): HTMLElement => {
   const scanStatus = footnote('');
   scanStatus.setAttribute('role', 'status');
   const readings = document.createElement('div');
-  const timeFormat = new Intl.DateTimeFormat('de-DE', { timeStyle: 'medium' });
+  const timeFormat = new Intl.DateTimeFormat(language, { timeStyle: 'medium' });
   let lastSamples = '';
   const formatLevel = (battery: Battery): string =>
-    battery ? `ca. ${battery.pct} %${battery.charging ? ' · lädt' : ''}` : 'Unbekannt';
+    battery ? `${tr("ca.", "approx.")} ${battery.pct} %${battery.charging ? tr(" · lädt", " · charging") : ''}` : tr("Unbekannt", "Unknown");
   updates.push(() => {
-    action.textContent = batteryScan.status === 'running' ? 'Empfang beenden' : '30 Sekunden empfangen';
+    action.textContent = batteryScan.status === 'running' ? tr("Empfang beenden", "Stop Scan") : tr("30 Sekunden empfangen", "Scan for 30 Seconds");
     const text = batteryScan.status === 'running'
-      ? 'Empfang läuft. Öffne das Ladecase oder nimm einen Hörer heraus.'
+      ? tr("Empfang läuft. Öffne das Ladecase oder nimm einen Hörer heraus.", "Scanning. Open the charging case or take out an AirPod.")
       : batteryScan.status === 'error'
-        ? 'Der Bluetooth-Empfang ist fehlgeschlagen oder wurde von Windows beendet.'
+        ? tr("Der Bluetooth-Empfang ist fehlgeschlagen oder wurde von Windows beendet.", "The Bluetooth scan failed or was stopped by Windows.")
         : batteryScan.status === 'finished'
           ? batteryScan.samples.length
-            ? 'Empfang beendet. Die Uhrzeit zeigt, wann der jeweilige Wert empfangen wurde.'
-            : 'Keine passenden Funkmeldungen empfangen.'
+            ? tr("Empfang beendet. Die Uhrzeit zeigt, wann der jeweilige Wert empfangen wurde.", "Scan complete. The times show when each reading was received.")
+            : tr("Keine passenden Funkmeldungen empfangen.", "No matching Bluetooth broadcasts received.")
           : '';
     if (scanStatus.textContent !== text) scanStatus.textContent = text;
 
@@ -711,24 +737,53 @@ const batteryDiagnosis = (): HTMLElement => {
     lastSamples = currentSamples;
     readings.replaceChildren(...batteryScan.samples.map((sample) =>
       group(
-        row(`Funkquelle ${sample.sender} · ${sample.model}`, timeFormat.format(new Date(sample.receivedAt))),
-        row('Links', formatLevel(sample.battery.left)),
-        row('Rechts', formatLevel(sample.battery.right)),
-        row('Ladecase', formatLevel(sample.battery.case)),
+        row(`${tr("Funkquelle", "Broadcast source")} ${sample.sender} · ${sample.model}`, timeFormat.format(new Date(sample.receivedAt))),
+        row(tr("Links", "Left"), formatLevel(sample.battery.left)),
+        row(tr("Rechts", "Right"), formatLevel(sample.battery.right)),
+        row(tr("Ladecase", "Charging Case"), formatLevel(sample.battery.case)),
       ),
     ));
   });
   const section = document.createElement('section');
   section.append(
-    heading('Akku-Diagnose'),
+    heading(tr("Akku-Diagnose", "Battery Diagnostics")),
     group(action),
-    footnote('Bluetooth-Funkmeldungen von AirPods 5 liefern grobe Akkustufen. Die Funkquellen sind keinem gekoppelten Paar zugeordnet.'),
+    footnote(tr("Bluetooth-Funkmeldungen von AirPods 5 liefern grobe Akkustufen. Die Funkquellen sind keinem gekoppelten Paar zugeordnet.", "AirPods 5 broadcasts provide approximate battery levels. Broadcast sources are not matched to paired devices.")),
     scanStatus,
     readings,
   );
   return section;
 };
 
+// Live main page: one button and one honest line under the rings.
+const batteryEstimate = (): HTMLElement => {
+  const action = document.createElement("button");
+  action.type = "button";
+  action.className = "apple-scan";
+  action.onclick = () => post({ type: batteryScan.status === "running" ? "stopBatteryScan" : "startBatteryScan" });
+  const note = footnote("");
+  note.setAttribute("role", "status");
+  updates.push(() => {
+    action.textContent = scanButtonText(batteryScan);
+    action.disabled = !device;
+    const text = scanText(batteryScan, estimate(device, batteryScan));
+    if (note.textContent !== text) note.textContent = text;
+  });
+  const section = document.createElement("section");
+  section.className = "apple-estimate";
+  section.append(action, note);
+  return section;
+};
+const lockNote = (): HTMLElement => {
+  const note = footnote("");
+  note.classList.add("apple-lock");
+  updates.push(() => {
+    const reason = lockReason(device, state, aapDriver);
+    note.hidden = !reason;
+    note.textContent = reason ? `${reason} ${tr("Die Werte unten sind deshalb nicht änderbar.", "The settings below cannot be changed for now.")}` : "";
+  });
+  return note;
+};
 const batteryPage = (): HTMLElement =>
   (
     <div class="apple-page">
@@ -739,42 +794,58 @@ const batteryPage = (): HTMLElement =>
           {ring("case")}
         </div>
       </section>
-      {footnote(liveMode ? 'Batteriewerte werden von den AirPods gemeldet. Das Ladecase meldet sich nicht ständig.' : 'Die angezeigten Batteriestände sind Beispieldaten.')}
+      {footnote(liveMode ? tr("Batteriewerte werden von den AirPods gemeldet. Das Ladecase meldet sich nicht ständig.", "Battery levels are reported by the AirPods. The case does not report continuously.") : tr("Die angezeigten Batteriestände sind Beispieldaten.", "The battery levels shown are sample data."))}
       {liveMode ? batteryDiagnosis() : null}
     </div>
   ) as HTMLElement;
 const appearancePage = (): HTMLElement => {
+  let languageChoice!: HTMLSelectElement;
   let choice!: HTMLSelectElement;
   let animateButton!: HTMLButtonElement;
   const el = (
     <div class="apple-page">
+      {group((
+        <label class="apple-row">
+          <span>{tr("Sprache", "Language")}</span>
+          <select
+            aria-label={tr("Sprache", "Language")}
+            ref={languageChoice}
+            onchange={() => changeLanguage(languageChoice.value)}
+          >
+            <option value="system">{tr("Systemsprache", "System Language")}</option>
+            <option value="de">Deutsch</option>
+            <option value="en">English</option>
+          </select>
+        </label>
+      ) as HTMLElement)}
       {group(
         (
           <label class="apple-row">
-            <span>Erscheinungsbild</span>
+            <span>{tr("Erscheinungsbild", "Theme")}</span>
             <select
-              aria-label="Erscheinungsbild"
+              aria-label={tr("Erscheinungsbild", "Theme")}
               ref={choice}
               onchange={() => {
                 appearance = choice.value as typeof appearance;
+                localStorage.setItem(themeKey, appearance);
                 applyTheme();
                 refresh();
               }}
             >
-              <option value="auto">Automatisch</option>
-              <option value="light">Hell</option>
-              <option value="dark">Dunkel</option>
+              <option value="auto">{tr("Automatisch", "Automatic")}</option>
+              <option value="light">{tr("Hell", "Light")}</option>
+              <option value="dark">{tr("Dunkel", "Dark")}</option>
             </select>
           </label>
         ) as HTMLElement,
         (
           <div class="apple-row">
-            <span>3D-Animation</span>
+            <span>{tr("3D-Animation", "3D Animation")}</span>
             <button
               class="apple-switch"
               type="button"
               role="switch"
-              aria-label="3D-Animation"
+              aria-label={tr("3D-Animation", "3D Animation")}
               ref={animateButton}
               onclick={() => {
                 motion = !motion;
@@ -787,21 +858,22 @@ const appearancePage = (): HTMLElement => {
         ) as HTMLElement,
       )}
       {footnote(
-        "Die 3D-Darstellung lässt sich mit der Maus oder den Pfeiltasten drehen. Bei reduzierten Bewegungen im System wird sie nicht automatisch animiert.",
+        tr("Die 3D-Darstellung lässt sich mit der Maus oder den Pfeiltasten drehen. Bei reduzierten Bewegungen im System wird sie nicht automatisch animiert.", "Use the mouse or arrow keys to rotate the 3D view. It will not rotate automatically if reduced motion is enabled."),
       )}
     </div>
   ) as HTMLElement;
-  const credit = footnote('3D-Modell „AirPods 4“ von Falah3D · CC BY 4.0. ');
+  languageChoice.value = languagePreference;
+  const credit = footnote(tr("3D-Modell „AirPods 4“ von Falah3D · CC BY 4.0. ", "“AirPods 4” 3D model by Falah3D · CC BY 4.0. "));
   const source = document.createElement('a');
   source.href = 'https://sketchfab.com/3d-models/airpods-4-e44730974131402eb496352cab19c82e';
   source.target = '_blank';
   source.rel = 'noopener noreferrer';
-  source.textContent = 'Modell und Urheber';
+  source.textContent = tr("Modell und Urheber", "Model and Creator");
   const license = document.createElement('a');
   license.href = 'THIRD-PARTY-NOTICES.txt';
   license.target = '_blank';
   license.rel = 'noopener noreferrer';
-  license.textContent = 'Lizenzhinweise';
+  license.textContent = tr("Lizenzhinweise", "License Notices");
   credit.append(source, ' · ', license);
   el.append(credit);
   updates.push(() => {
@@ -822,6 +894,7 @@ const render = (): void => {
   product?.dispose();
   product = null;
   updates = [];
+  const lockable = liveMode && (page === "audio" || page === "controls" || page === "accessibility" || page === "stem");
   content.replaceChildren(
     page === "main"
       ? main()
@@ -837,6 +910,7 @@ const render = (): void => {
                 ? stem()
                 : appearancePage(),
   );
+  if (lockable) content.firstElementChild?.prepend(lockNote());
   content.scrollTop = 0;
   refresh();
 };
@@ -844,7 +918,7 @@ let nav!: HTMLElement;
 const shell = (
   <div class="apple-window">
     <aside class="apple-sidebar">
-      <div class="apple-sidebar-title">Einstellungen</div>
+      <div class="apple-sidebar-title">{tr("Einstellungen", "Settings")}</div>
       <div class="apple-sidebar-device">
         <Glyph name="pair" />
         <div>
@@ -852,8 +926,8 @@ const shell = (
           <span ref={status} />
         </div>
       </div>
-      <nav aria-label="AirPods-Einstellungen" ref={nav} />
-      <div class="apple-sidebar-footer">{liveMode ? 'AirPods für Windows' : 'Vorschau · Keine Geräteverbindung'}</div>
+      <nav aria-label={tr("AirPods-Einstellungen", "AirPods Settings")} ref={nav} />
+      <div class="apple-sidebar-footer">{liveMode ? tr("AirPods für Windows", "AirPods for Windows") : tr("Vorschau · Keine Geräteverbindung", "Preview · No Device Connected")}</div>
     </aside>
     <div class="apple-detail">
       <header class="apple-toolbar">
@@ -861,7 +935,7 @@ const shell = (
           <button
             class="apple-back"
             type="button"
-            aria-label="Zurück"
+            aria-label={tr("Zurück", "Back")}
             ref={back}
             onclick={() => go(page === "stem" ? "controls" : "main")}
           >
@@ -871,22 +945,23 @@ const shell = (
         </div>
         <div class="apple-toolbar-actions">
           <select
-            aria-label="Erscheinungsbild"
+            aria-label={tr("Erscheinungsbild", "Theme")}
             ref={themeSelect}
             onchange={() => {
               appearance = themeSelect.value as typeof appearance;
+              localStorage.setItem(themeKey, appearance);
               applyTheme();
               refresh();
             }}
           >
-            <option value="auto">Automatisch</option>
-            <option value="light">Hell</option>
-            <option value="dark">Dunkel</option>
+            <option value="auto">{tr("Automatisch", "Automatic")}</option>
+            <option value="light">{tr("Hell", "Light")}</option>
+            <option value="dark">{tr("Dunkel", "Dark")}</option>
           </select>
           <button
             class="apple-popup-button"
             type="button"
-            aria-label="Verbindungsfenster anzeigen"
+            aria-label={tr("Verbindungsfenster anzeigen", "Show Connection Window")}
             onclick={showConnection}
           >
             <Glyph name="pair" />
@@ -918,10 +993,10 @@ const items: {
 }[] = [
   { id: "main", label: "AirPods", icon: "pair" },
   { id: "audio", label: "Audio & Routing", icon: "tone" },
-  { id: "controls", label: "Steuerungen & Gesten", icon: "press" },
-  { id: "accessibility", label: "Bedienungshilfen", icon: "info" },
-  { id: "battery", label: "Batterie", icon: "bolt" },
-  { id: "appearance", label: "Darstellung", icon: "pc" },
+  { id: "controls", label: tr("Steuerungen & Gesten", "Controls & Gestures"), icon: "press" },
+  { id: "accessibility", label: tr("Bedienungshilfen", "Accessibility"), icon: "info" },
+  { id: "battery", label: tr("Batterie", "Battery"), icon: "bolt" },
+  { id: "appearance", label: tr("Darstellung", "Appearance"), icon: "pc" },
 ];
 for (const item of items) {
   const icon =
@@ -948,6 +1023,7 @@ listen<HostToMain>((message) => {
       state = message.state;
       liveModelNumber = message.modelNumber;
       liveDetail = message.detail;
+      aapDriver = message.aapDriver;
       deviceName = device?.name ?? 'AirPods';
       if (!liveRendered || previous !== `${device?.id}/${device?.model}/${liveModelNumber}`) { liveRendered = true; render(); return; }
       break;
@@ -983,4 +1059,4 @@ listen<HostToMain>((message) => {
   }
   refresh();
 });
-post({ type: "ready", page: "main" });
+post({ type: "ready", page: "main", code: language });

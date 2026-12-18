@@ -78,6 +78,8 @@ export type Device = {
   art: Art;
   caps: Capability[];
   conn: Conn;
+  // PodPane only: Windows reports an active Bluetooth link (independent of an AAP session).
+  linkUp?: boolean;
   hasKeys: boolean;
   batteries: Batteries | null;
   host: HostSettings;
@@ -274,13 +276,14 @@ type MainInit = { type: 'init' } & Labels &
   };
 
 export type HostToMain =
-  | { type: 'liveSnapshot'; devices: Device[]; state: State | null; selected: DeviceId | null; modelNumber: string | null; service: string; detail: string }
+  | { type: 'liveSnapshot'; devices: Device[]; state: State | null; selected: DeviceId | null; modelNumber: string | null; service: string; detail: string; aapDriver: boolean }
   | {
       type: 'batteryScan';
       status: 'idle' | 'running' | 'finished' | 'error';
       samples: { sender: number; model: string; receivedAt: string; battery: Batteries }[];
     }
   | { type: 'commandStatus'; status: 'pending' | 'confirmed' | 'sent' | 'failed'; detail: string }
+  | { type: 'panelFocus' }
   | CommonMessage
   | MainInit
   | { type: 'devices'; devices: Device[]; attached: DeviceId | null }
@@ -315,8 +318,9 @@ export type HostToPopup =
   | { type: 'focus' };
 
 export type MainToHost =
-  | { type: 'ready'; page: 'main' }
-  | { type: 'startBatteryScan' | 'stopBatteryScan' }
+  | { type: 'ready'; page: 'main' | 'panel'; code?: 'de' | 'en' }
+  | { type: 'startBatteryScan' | 'stopBatteryScan' | 'closePanel' | 'openSettings' }
+  | { type: 'panelHeight'; value: number }
   | { type: 'checkAapConnection'; id: DeviceId }
   | { type: 'connect' | 'cancel' | 'disconnect' | 'reconnect'; id: DeviceId }
   | { type: 'setListeningMode'; mode: ListeningMode }

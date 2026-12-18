@@ -1,15 +1,17 @@
 // This entry is bundled only with --preview. No native APIs or device access.
 import german from "../../../src/WPods/locales/de-DE.json";
+import english from "../../../src/WPods/locales/en-US.json";
 import type { Device, HostToMain, MainToHost, State } from "../protocol";
+import { language, tr } from "./language";
 
 if (window.chrome?.webview) {
-  throw new Error("Die Browser-Vorschau darf nicht im nativen Host laufen.");
+  throw new Error("The browser preview must not run inside the native host.");
 }
 
 const device: Device = {
   id: "preview-airpods",
-  name: "Mos AirPods · Demo",
-  model: "AirPods 5 (Beispieldaten)",
+  name: "AirPods (Demo)",
+  model: tr("AirPods 5 (Beispieldaten)", "AirPods 5 (sample data)"),
   art: "airpods4",
   caps: [
     "listeningMode",
@@ -79,11 +81,11 @@ const send = (data: HostToMain): void => {
 const status = document.createElement("div");
 status.className = "preview-status";
 status.setAttribute("role", "status");
-status.textContent = "VORSCHAU · Beispieldaten · Keine Geräteverbindung";
+status.textContent = tr("VORSCHAU · Beispieldaten · Keine Geräteverbindung", "PREVIEW · Sample data · No device connected");
 document.body.append(status);
 const notice = (): void => {
   status.textContent =
-    "VORSCHAU · Diese Aktion ist nur in der Windows-App verfügbar.";
+    tr("VORSCHAU · Diese Aktion ist nur in der Windows-App verfügbar.", "PREVIEW · This action is available in the Windows app only.");
 };
 
 window.chrome = {
@@ -97,8 +99,8 @@ window.chrome = {
         case "ready":
           send({
             type: "init",
-            labels: { ...german.labels, "app.name": "AirPods · Vorschau" },
-            lang: "de-DE",
+            labels: { ...(language === "de" ? german.labels : english.labels), "app.name": tr("AirPods · Vorschau", "AirPods · Preview") },
+            lang: language,
             rtl: false,
             theme: "auto",
             useAccent: false,
@@ -106,16 +108,17 @@ window.chrome = {
             visible: true,
             languages: [
               { code: "de-DE", originalName: "Deutsch", engName: "German" },
+              { code: "en-US", originalName: "English", engName: "English" },
             ],
-            language: "de-DE",
-            windowsLanguageName: "Deutsch",
+            language: language === "de" ? "de-DE" : "en-US",
+            windowsLanguageName: tr("Deutsch", "English"),
             startup: false,
             showCasePopup: true,
             firstRun: false,
             adapterUnsupported: false,
             restartPending: false,
             update: {
-              version: "Vorschau",
+              version: tr("Vorschau", "Preview"),
               available: null,
               status: "idle",
               checked: false,
@@ -220,5 +223,5 @@ window.chrome = {
 };
 
 await import("./window");
-document.title = "AirPods – Browser-Vorschau";
-document.documentElement.lang = "de-DE";
+document.title = tr("AirPods – Browser-Vorschau", "AirPods – Browser Preview");
+document.documentElement.lang = language;

@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import leftData from "./assets/airpods-left.json";
 import rightData from "./assets/airpods-right.json";
+import { tr } from "./language";
 
 export type ProductView = {
   el: HTMLElement;
@@ -17,7 +18,7 @@ export const createProduct = (): ProductView => {
   el.setAttribute("role", "img");
   el.setAttribute(
     "aria-label",
-    "Drehbare 3D-Darstellung von zwei AirPods und einem Ladecase",
+    tr("Drehbare 3D-Darstellung von zwei AirPods und einem Ladecase", "Rotatable 3D view of two AirPods and a charging case"),
   );
   let renderer: THREE.WebGLRenderer;
   try {
@@ -28,7 +29,7 @@ export const createProduct = (): ProductView => {
     });
   } catch {
     el.textContent =
-      "Die 3D-Ansicht benötigt WebGL. Die Einstellungen bleiben verfügbar.";
+      tr("Die 3D-Ansicht benötigt WebGL. Die Einstellungen bleiben verfügbar.", "The 3D view requires WebGL. Settings remain available.");
     el.classList.add("apple-product-error");
     return { el, setMotion: () => {}, dispose: () => {} };
   }
@@ -41,7 +42,7 @@ export const createProduct = (): ProductView => {
   renderer.domElement.setAttribute("role", "group");
   renderer.domElement.setAttribute(
     "aria-label",
-    "3D-Ansicht. Mit den Pfeiltasten nach links oder rechts drehen.",
+    tr("3D-Ansicht. Mit den Pfeiltasten nach links oder rechts drehen.", "3D view. Use the left and right arrow keys to rotate."),
   );
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(-2.85, 2.85, 1.2, -1.2, 0.1, 50);

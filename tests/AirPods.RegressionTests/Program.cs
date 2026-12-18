@@ -206,5 +206,26 @@ try { DriverTransition.Restore(() => throw new IOException("PnP install failed")
 catch (IOException) { installFailed = true; }
 Check(installFailed && verifies == 0, "failed driver installation cannot be hidden by a stale native status");
 
+// Tray panel placement: next to the taskbar edge, centred on the icon, inside the work area (1920x1080 screen).
+var screen = new System.Drawing.Rectangle(0, 0, 1920, 1080);
+var panelSize = new System.Drawing.Size(340, 300);
+Check(TrayPanel.PlaceAt(new(1800, 1060), new(0, 0, 1920, 1032), screen, panelSize, 12) == new System.Drawing.Rectangle(1568, 720, 340, 300)
+    && TrayPanel.PlaceAt(new(900, 1060), new(0, 0, 1920, 1032), screen, panelSize, 12) == new System.Drawing.Rectangle(730, 720, 340, 300),
+    "panel sits above a bottom taskbar, centred on the icon and kept inside the screen");
+Check(TrayPanel.PlaceAt(new(1800, 20), new(0, 48, 1920, 1032), screen, panelSize, 12).Y == 60
+    && TrayPanel.PlaceAt(new(20, 1000), new(48, 0, 1872, 1080), screen, panelSize, 12).X == 60
+    && TrayPanel.PlaceAt(new(1900, 1000), new(0, 0, 1872, 1080), screen, panelSize, 12).Right == 1860,
+    "panel follows a taskbar at the top, left or right edge");
+Check(TrayPanel.PlaceAt(new(4000, 1060), new(1920, 0, 2560, 1392), new(1920, 0, 2560, 1440), new(510, 450), 18)
+    == new System.Drawing.Rectangle(3745, 924, 510, 450),
+    "panel uses the icon's monitor and its scale on a second screen");
+var panelRect = new System.Drawing.Rectangle(1568, 720, 340, 300);
+Check(TrayPanel.Keeps(new(1800, 1060), new(1800, 1060), panelRect, 1)
+    && TrayPanel.Keeps(new(1800, 1035), new(1800, 1060), panelRect, 1)
+    && TrayPanel.Keeps(new(1700, 900), new(1800, 1060), panelRect, 1)
+    && !TrayPanel.Keeps(new(1000, 900), new(1800, 1060), panelRect, 1)
+    && !TrayPanel.Keeps(new(1800, 400), new(1800, 1060), panelRect, 1),
+    "the way from the icon to the panel keeps a hover-opened panel open, elsewhere does not");
+
 Console.WriteLine($"{passed} checks passed. No driver, service or hardware was started.");
 

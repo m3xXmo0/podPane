@@ -1,5 +1,22 @@
 # PodPane – Stand der Geräteanbindung
 
+## Windows-Status, Bedienfeld und Sperrhinweise (Stand 07.12.2026)
+
+| Funktion | Im Code | Mit simulierten Daten getestet | Mit echten AirPods nachgewiesen |
+| --- | --- | --- | --- |
+| Windows-Verbindung (`linkUp`) im Fenster und Bedienfeld | ja | ja: keine AirPods, gekoppelt/getrennt, verbunden | ausstehend |
+| Live-Aktualisierung über Windows-Gerätemeldungen (ohne Dienst) | ja | nein (braucht echte Verbindungswechsel) | ausstehend |
+| Sperrgrund bei fehlender AAP-Steuerung, Hörmodus gesperrt | ja | ja | ausstehend |
+| Akkuschätzung auf der Startseite und im Bedienfeld | ja | ja: alle Werte, Teilwerte, keine Werte, von Windows beendet | Empfang früher nachgewiesen, neue Anzeige ausstehend |
+| Bedienfeld per Klick, Escape, Klick daneben | ja | Öffnen, Inhalt, Größe und Escape im Starttest | ausstehend |
+| Bedienfeld beim Überfahren (400 ms, ohne Fokus) | ja | Weg Symbol → Feld als Regressionstest | ausstehend; Windows 11 liefert Hover-Meldungen laut Berichten nicht immer |
+| Position an jeder Taskleistenkante und auf zweitem Monitor | ja | Regressionstest der Berechnung | ausstehend |
+
+- Ein installierter, aber zurückgehaltener WPods-Dienst (`Native`) gilt jetzt als normaler Windows-Modus.
+  Der Hinweisbalken beschreibt dann den Windows-Status statt der Schutzfunktion.
+- **Softwaretests:** 36 Regressionstests bestanden. Der WebView2-Starttest bestand auf Deutsch und Englisch,
+  einschließlich acht simulierter Geräte- und Scanzustände und sieben Prüfungen des Bedienfelds.
+
 ## Passiver Akkuempfang mit dem Windows-Treiber
 
 - Im Einstellungsfenster unter **Batterie → Akku-Diagnose** lässt sich ein 30 Sekunden langer Empfang starten.

@@ -31,6 +31,7 @@ const result = await build({
   entryPoints: {
     main: path.join(src, preview ? 'preview/main.ts' : 'main.tsx'),
     settings: path.join(src, 'live/main.ts'),
+    panel: path.join(src, 'live/panel.tsx'),
     popup: path.join(src, 'popup/popup.tsx'),
     osd: path.join(src, 'osd/osd.tsx'),
     app: path.join(src, 'styles/index.css'),
@@ -54,6 +55,7 @@ for (const page of ['index.html', 'popup.html', 'osd.html']) {
 }
 const settingsShell = await readFile(path.join(src, 'shell/index.html'), 'utf8');
 await writeFile(path.join(out, 'settings.html'), settingsShell.replace('src="main.js"', 'src="settings.js"').replace('</head>', '<link rel="stylesheet" href="previewStyles.css" /></head>'));
+await writeFile(path.join(out, 'panel.html'), settingsShell.replace('src="main.js"', 'src="panel.js"').replace('</head>', '<link rel="stylesheet" href="previewStyles.css" /></head>'));
 await copyFile(path.resolve(here, '../THIRD-PARTY-NOTICES.txt'), path.join(out, 'THIRD-PARTY-NOTICES.txt'));
 if (preview) {
   await copyFile(path.resolve(here, '../THIRD-PARTY-NOTICES.txt'), path.join(out, 'THIRD-PARTY-NOTICES.txt'));
